@@ -1488,6 +1488,15 @@ function matchBlockExercises(content,library){
     parts.push(text.slice(start));
     return parts;
   }
+  function withoutTrailingLoadNote(text){
+    const suffix=text.match(/^(.+?)\s+\(([^()]*)\)\s*$/);
+    if(!suffix)return null;
+    // A weight may be followed by a coaching cue, e.g. (2×5 kg; tronco estável).
+    // Only ignore recognisable loads, not variant names like (Ring) or (Paused).
+    const load=suffix[2].split(';',1)[0].trim();
+    const weight=/^(?:\d+\s*(?:dbs?|halter(?:es)?|kb)\s*(?:[x×]\s*)?|\d+\s*[x×]\s*|(?:dbs?|halter(?:es)?|kb|carga)\s*:?\s*)?\d+(?:[.,]\d+)?\s*(?:kg|lbs?)$/i;
+    return weight.test(load)?suffix[1]:null;
+  }
   function resolve(segment){
     const trimmed=segment.trim();
     if(!trimmed)return [];
@@ -1496,6 +1505,11 @@ function matchBlockExercises(content,library){
     if(match)return [match];
     const combos=splitOutsideParens(trimmed,/[+;|]/);
     if(combos.length>1)return combos.flatMap(resolve);
+    const withoutLoad=withoutTrailingLoadNote(trimmed);
+    if(withoutLoad){
+      const label=lookup(withoutLoad)||lookup(cleanRx(withoutLoad));
+      if(label)return [label];
+    }
     // A prescribed movement may have a separate tempo/cue note.
     const note=trimmed.match(/^(.+?)(?:\s+[-–—]\s+|:\s+)(.+)$/);
     if(note&&/^(?:notas?\s*:|tempo\s*[:=]|(?:devagar|controlado|controlada|sem pressa|com controlo)$)/i.test(note[2].trim())){
