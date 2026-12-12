@@ -1489,13 +1489,25 @@ function matchBlockExercises(content,library){
     return parts;
   }
   function withoutTrailingLoadNote(text){
-    const suffix=text.match(/^(.+?)\s+\(([^()]*)\)\s*$/);
-    if(!suffix)return null;
-    // A weight may be followed by a coaching cue, e.g. (2×5 kg; tronco estável).
-    // Only ignore recognisable loads, not variant names like (Ring) or (Paused).
-    const load=suffix[2].split(';',1)[0].trim();
+    const groups=[];
+    let label=text;
+    let suffix;
+    while((suffix=label.match(/^(.+?)\s+\(([^()]*)\)\s*$/))){
+      groups.unshift(suffix[2]);
+      label=suffix[1];
+    }
+    if(!groups.length)return null;
+    // Keep unknown modifiers as part of the name. Some are real variants.
     const weight=/^(?:\d+\s*(?:dbs?|halter(?:es)?|kb)\s*(?:[x×]\s*)?|\d+\s*[x×]\s*|(?:dbs?|halter(?:es)?|kb|carga)\s*:?\s*)?\d+(?:[.,]\d+)?\s*(?:kg|lbs?)$/i;
-    return weight.test(load)?suffix[1]:null;
+    const gluteBridge=normalizeSearchText(cleanRx(label))==='dumbbell glute bridge';
+    const keep=groups.filter(group=>{
+      let load=group.split(';',1)[0].trim();
+      // This setup cue describes the existing dumbbell variant, not a new one.
+      if(gluteBridge)load=load.replace(/\s+(?:sobre\s+a|na)\s+(?:bacia|anca)(?:\s*,\s*(?:segur[oa]\s+|segurando\s+)?com\s+as\s+(?:duas\s+)?m[ãa]os)?\s*$/i,'');
+      return !weight.test(load);
+    });
+    if(keep.length===groups.length)return null;
+    return label+keep.map(group=>' ('+group+')').join('');
   }
   function resolve(segment){
     const trimmed=segment.trim();
@@ -3568,6 +3580,7 @@ const _blockQuickCaret={};
 
 // Aliases de pesquisa: permitem encontrar o mesmo exercício por nomes alternativos sem criar duplicados.
 const EXERCISE_ALIASES={
+  'dumbbell floor press':['dumbbell floor press (pega neutra)','dumbbell floor press (neutral grip)','neutral grip dumbbell floor press'],
   'one leg glute bridge':['single leg glute bridge','unilateral glute bridge','glute bridge unilateral','glute bridge walk'],
   'hamstring walkout':['glute bridge walkout','hamstring bridge walkout','glute bridge walkout hamstring walkout'],
   'inverted row':['australian pull up','australian row','body row'],
