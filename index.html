@@ -598,6 +598,18 @@ input,select,textarea{font-family:var(--fb)}
 .block-tools{align-items:center}
 @media(max-width:580px){.block-quick-search{width:100%;min-width:100%}.block-tools>.btn-library{width:100%;justify-content:center}}
 
+
+/* Annual client recap */
+.recap-launch{width:100%;margin:0 0 18px;padding:20px;text-align:left;border:1px solid #ba4060;border-radius:18px;background:linear-gradient(120deg,#800020,#220710);color:#fff;cursor:pointer;font:inherit}
+.recap-launch strong{display:block;font-size:23px;margin:5px 0}.recap-launch span{font-size:14px}
+#annualRecap{border:1px solid #b53a59;border-radius:24px;padding:0;width:min(94vw,480px);max-height:92dvh;background:#120a0e;color:#fff;box-shadow:0 24px 100px #0009}
+#annualRecap::backdrop{background:#000c;backdrop-filter:blur(8px)}
+.recap-shell{padding:24px;background:radial-gradient(ellipse at top right,#800020 0,transparent 65%)}
+.recap-top{display:flex;justify-content:space-between;align-items:center;font-size:14px;letter-spacing:1px}.recap-close{background:transparent;color:#fff;border:1px solid #ffffff60;border-radius:50%;width:40px;height:40px;font-size:24px;cursor:pointer}
+.recap-bars{display:flex;gap:6px;margin:20px 0}.recap-bars i{height:4px;background:#ffffff30;flex:1;border-radius:4px}.recap-bars i.on{background:#fff}
+.recap-slide{min-height:320px;display:flex;flex-direction:column;justify-content:center;overflow-wrap:anywhere}.recap-slide h2{font-size:clamp(32px,8vw,46px);line-height:1.12;margin:14px 0}.recap-slide p{font-size:17px;line-height:1.6;color:#f2dce3}.recap-number{font-size:clamp(70px,20vw,108px);font-weight:900;line-height:1.1;color:#ffafc4}.recap-kicker{font-size:14px;text-transform:uppercase;letter-spacing:2px;color:#ffafc4}
+.recap-actions{display:flex;gap:10px;margin-top:22px}.recap-actions button{flex:1;padding:13px;border-radius:12px;border:1px solid #ffffff55;font:inherit;font-weight:700;background:transparent;color:#fff;cursor:pointer}.recap-actions button:last-child{background:#fff;color:#800020}.recap-actions button:disabled{opacity:.35;cursor:default}.recap-foot{font-size:13px;color:#dfbfc9;margin-top:18px;line-height:1.5}
+
 </style>
 </head>
 <body>
@@ -3945,6 +3957,71 @@ function openEmail(){const url=document.getElementById('shareLinkInput').value;c
 // ==========================================
 //  CLIENT PUBLIC VIEW
 // ==========================================
+
+// Recap uses only this client's dated completion records; no inferred training time.
+function annualRecapStats(workouts,completions,now=new Date()){
+  const ids=new Set(workouts.map(w=>w.id));
+  const unique=new Map();
+  for(const c of completions){
+    const d=new Date(c.completed_at);
+    if(!ids.has(c.workout_id)||!Number.isFinite(d.getTime())||d>now)continue;
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Lisbon',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d);
+    const part=t=>parts.find(p=>p.type===t).value;
+    if(part('year')!=='2026')continue;
+    const previous=unique.get(c.workout_id);
+    if(!previous||d<previous.date)unique.set(c.workout_id,{date:d,day:part('year')+'-'+part('month')+'-'+part('day'),month:Number(part('month'))-1});
+  }
+  const rows=[...unique.values()],months=Array(12).fill(0);
+  rows.forEach(r=>months[r.month]++);
+  const peak=Math.max(...months);
+  return {total:rows.length,days:new Set(rows.map(r=>r.day)).size,months:months.filter(Boolean).length,peak,peakMonth:months.indexOf(peak)};
+}
+function setupAnnualRecap(client,workouts,completions){
+  window._annualRecap={client,stats:annualRecapStats(workouts,completions),step:0};
+  if(new Date() < new Date('2026-12-01T00:00:00Z'))return;
+  const launch=document.createElement('button');launch.type='button';launch.className='recap-launch';
+  launch.innerHTML='<span>O TEU ANO EM MOVIMENTO</span><strong>Recap 2026</strong><span>Revê o caminho que fizeste. Bora lá!</span>';
+  launch.onclick=()=>openAnnualRecap();
+  document.querySelector('#clientViewContent .cv-header')?.after(launch);
+  let seen=false;try{seen=localStorage.getItem('francikallos.recap2026.'+client.id)==='seen';}catch(_){}
+  if(!seen)openAnnualRecap();
+}
+function openAnnualRecap(){
+  if(!window._annualRecap)return;
+  let dialog=document.getElementById('annualRecap');
+  if(!dialog){
+    dialog=document.createElement('dialog');dialog.id='annualRecap';dialog.setAttribute('aria-labelledby','recapTitle');document.body.append(dialog);
+    dialog.addEventListener('cancel',e=>{e.preventDefault();closeAnnualRecap();});
+    dialog.addEventListener('keydown',e=>{if(e.key==='ArrowRight')moveAnnualRecap(1);if(e.key==='ArrowLeft')moveAnnualRecap(-1);});
+  }
+  window._annualRecap.step=0;window._annualRecap.focus=document.activeElement;renderAnnualRecap();
+  if(!dialog.open)dialog.showModal();dialog.querySelector('.recap-close').focus();
+}
+function closeAnnualRecap(){
+  const data=window._annualRecap;if(!data)return;
+  try{localStorage.setItem('francikallos.recap2026.'+data.client.id,'seen');}catch(_){}
+  document.getElementById('annualRecap')?.close();data.focus?.focus();
+}
+function moveAnnualRecap(delta){
+  const data=window._annualRecap;if(!data)return;
+  if(data.step===4&&delta>0){closeAnnualRecap();return;}
+  data.step=Math.max(0,Math.min(4,data.step+delta));renderAnnualRecap();
+}
+function renderAnnualRecap(){
+  const {client,stats:a,step}=window._annualRecap;
+  const name=escapeHtml(String(client.name||'').split(' ')[0]);
+  const month=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][a.peakMonth];
+  const slides=[
+    `<span class="recap-kicker">O teu Recap 2026</span><h2 id="recapTitle">${name}, cada treino conta.</h2><p>Vamos recordar o teu ano em movimento, um passo de cada vez.</p>`,
+    `<span class="recap-kicker">A tua dedicação</span><div class="recap-number">${a.total}</div><h2 id="recapTitle">treinos concluídos</h2><p>${a.total?'Cada um representa uma vez em que reservaste tempo para ti.':'O teu caminho está a começar. O primeiro registo pode ser já no próximo treino!'}</p>`,
+    `<span class="recap-kicker">Tempo para ti</span><div class="recap-number">${a.days}</div><h2 id="recapTitle">dias em movimento</h2><p>Treinos registados em ${a.months} ${a.months===1?'mês':'meses'} de 2026. Cada passo faz parte do caminho.</p>`,
+    `<span class="recap-kicker">O teu destaque</span><h2 id="recapTitle">${a.total?month.charAt(0).toUpperCase()+month.slice(1):'O melhor está para vir.'}</h2><p>${a.total?`${a.peak} ${a.peak===1?'treino concluído':'treinos concluídos'} no teu mês com mais registos${a.peak&&a.months>1?' (em caso de empate, aparece o primeiro)':''}.`:'Ainda não tens treinos concluídos registados em 2026. Vamos construir essa história juntos.'}</p>`,
+    `<span class="recap-kicker">Francisco Pinto · Personal Trainer</span><h2 id="recapTitle">O corpo é o ginásio.</h2><p>Obrigado por fazeres parte deste caminho. Vamos continuar a construir a tua força e autonomia.</p><p><strong>Bora lá, ${name}!</strong></p>`
+  ];
+  const cutoff=new Date()<new Date('2027-01-01T00:00:00Z')?'Dados de 2026 até '+new Date().toLocaleDateString('pt-PT',{timeZone:'Europe/Lisbon'}):'Dados de 1 de janeiro a 31 de dezembro de 2026';
+  document.getElementById('annualRecap').innerHTML=`<div class="recap-shell"><div class="recap-top"><strong>RECAP / 2026</strong><button type="button" class="recap-close" aria-label="Fechar recap" onclick="closeAnnualRecap()">×</button></div><div class="recap-bars" aria-label="Página ${step+1} de 5">${slides.map((_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div><div class="recap-slide" aria-live="polite">${slides[step]}</div><div class="recap-actions"><button type="button" onclick="moveAnnualRecap(-1)" ${step===0?'disabled':''}>Anterior</button><button type="button" onclick="moveAnnualRecap(1)">${step===4?'Vamos treinar':'Continuar'}</button></div><div class="recap-foot">${cutoff}. Apenas treinos concluídos registados na APP.</div></div>`;
+}
+
 function clientNewsKey(clientId){return 'francikallos_seen_workouts_'+clientId;}
 function getSeenClientWorkouts(clientId){
   try{return new Set(JSON.parse(localStorage.getItem(clientNewsKey(clientId))||'[]'));}
@@ -4149,6 +4226,7 @@ async function showClientView(token){
   `;
 
   renderClientProgress(client,visibleWks,completions,clientScores);
+  setupAnnualRecap(client,visibleWks,completions);
 
   window._cvDone=done;window._cvTotal=total;
   window._cvVisibleIds=visibleWks.map(w=>w.id);
