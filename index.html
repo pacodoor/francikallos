@@ -3976,9 +3976,12 @@ function annualRecapStats(workouts,completions,now=new Date()){
   const peak=Math.max(...months);
   return {total:rows.length,days:new Set(rows.map(r=>r.day)).size,months:months.filter(Boolean).length,peak,peakMonth:months.indexOf(peak)};
 }
+function annualRecapAvailable(now=new Date()){
+  return now>=new Date('2026-12-01T00:00:00Z')&&now<new Date('2027-01-16T00:00:00Z');
+}
 function setupAnnualRecap(client,workouts,completions){
   window._annualRecap={client,stats:annualRecapStats(workouts,completions),step:0};
-  if(new Date() < new Date('2026-12-01T00:00:00Z'))return;
+  if(!annualRecapAvailable()){window._annualRecap=null;return;}
   const launch=document.createElement('button');launch.type='button';launch.className='recap-launch';
   launch.innerHTML='<span>O TEU ANO EM MOVIMENTO</span><strong>Recap 2026</strong><span>Revê o caminho que fizeste. Bora lá!</span>';
   launch.onclick=()=>openAnnualRecap();
@@ -3987,7 +3990,7 @@ function setupAnnualRecap(client,workouts,completions){
   if(!seen)openAnnualRecap();
 }
 function openAnnualRecap(){
-  if(!window._annualRecap)return;
+  if(!window._annualRecap||!annualRecapAvailable())return;
   let dialog=document.getElementById('annualRecap');
   if(!dialog){
     dialog=document.createElement('dialog');dialog.id='annualRecap';dialog.setAttribute('aria-labelledby','recapTitle');document.body.append(dialog);
