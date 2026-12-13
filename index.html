@@ -1472,6 +1472,8 @@ function matchBlockExercises(content,library){
       .replace(/^(?:[-*•▪]\s+|\d+[.)]\s+)/,'')
       .replace(/^\d+\s*(?:s[ée]ries?|rondas?|voltas?|sets?|rounds?)\s+(?:de|of)\s+/i,'')
       .replace(/^(?:(?:\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+)?)\s*(?:x|×)\s*)+/i,'')
+      .replace(/^\d+(?:[.,]\d+)?\s*['"′″]\s*[-–—]\s*\d+(?:[.,]\d+)?\s*['"′″]\s+(?:de\s+)?/i,'')
+      .replace(/^\d+(?:[.,]\d+)?\s*\/\s*(?:side|lado|arm|braço|leg|perna)\s+/i,'')
       .replace(/^\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+)?(?:\s*(?:reps?|seg(?:undos)?|s|min(?:utos)?|m|km|cal)\b|\s*['"′″])?\s+(?:de\s+)?/i,'')
       .replace(/\s*(?:\((?:cada|por)\s+lado\)|(?:cada|por)\s+lado)\s*$/i,'')
       .replace(/(?:\s+(?:x|×)\s*|\s+)\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+)?(?:\s*(?:reps?|seg(?:undos)?|s|min(?:utos)?|m|km|cal|kg)|\s*['"′″])?\s*$/i,'');
@@ -1488,7 +1490,7 @@ function matchBlockExercises(content,library){
     parts.push(text.slice(start));
     return parts;
   }
-  function withoutTrailingLoadNote(text){
+  function withoutTrailingPrescriptionNotes(text){
     const groups=[];
     let label=text;
     let suffix;
@@ -1499,12 +1501,20 @@ function matchBlockExercises(content,library){
     if(!groups.length)return null;
     // Keep unknown modifiers as part of the name. Some are real variants.
     const weight=/^(?:\d+\s*(?:dbs?|halter(?:es)?|kb)\s*(?:[x×]\s*)?|\d+\s*[x×]\s*|(?:dbs?|halter(?:es)?|kb|carga)\s*:?\s*)?\d+(?:[.,]\d+)?\s*(?:kg|lbs?)$/i;
-    const gluteBridge=normalizeSearchText(cleanRx(label))==='dumbbell glute bridge';
+    const canonical=normalizeSearchText(cleanRx(label));
+    const gluteBridge=canonical==='dumbbell glute bridge';
+    const sideOrSet=/^(?:each\s+(?:arm|side|leg|set)|(?:arm|leg)\s+(?:right|left)|(?:right|left)\s+(?:arm|leg)|(?:por|cada)\s+(?:lado|braço|perna|série))$/i;
+    const tempo=/^\d+(?:[.,]\d+)?\s*(?:["″]|s(?:eg(?:undos)?)?)\s+de\s+(?:descida|subida|pausa|contração(?:\s+no\s+topo)?)$/i;
+    const boxHeight=/^(?:cx|caixa|box)\s*:?\s*\d+(?:[.,]\d+)?\s*cm$/i;
+    const medBallLoad=/^(?:med\s*ball|medicine\s*ball|bola\s+medicinal)\s*:?\s*\d+(?:[.,]\d+)?\s*(?:kg|lbs?)$/i;
     const keep=groups.filter(group=>{
       let load=group.split(';',1)[0].trim();
       // This setup cue describes the existing dumbbell variant, not a new one.
       if(gluteBridge)load=load.replace(/\s+(?:sobre\s+a|na)\s+(?:bacia|anca)(?:\s*,\s*(?:segur[oa]\s+|segurando\s+)?com\s+as\s+(?:duas\s+)?m[ãa]os)?\s*$/i,'');
-      return !weight.test(load);
+      const cue=group.trim();
+      return !(weight.test(load)||sideOrSet.test(cue)||tempo.test(cue)||
+        (canonical==='box jump'&&boxHeight.test(cue))||
+        (/(?:medicine ball|med ball)/.test(canonical)&&medBallLoad.test(cue)));
     });
     if(keep.length===groups.length)return null;
     return label+keep.map(group=>' ('+group+')').join('');
@@ -1517,7 +1527,13 @@ function matchBlockExercises(content,library){
     if(match)return [match];
     const combos=splitOutsideParens(trimmed,/[+;|]/);
     if(combos.length>1)return combos.flatMap(resolve);
-    const withoutLoad=withoutTrailingLoadNote(trimmed);
+    // Resolve explicit alternatives only when every option names an exact exercise.
+    const options=/[()[\]]/.test(prescription)?[]:prescription.split(/\s+(?:ou|or)\s+/i);
+    if(options.length>1){
+      const matches=options.map(x=>lookup(x)||lookup(cleanRx(x)));
+      if(matches.every(Boolean))return matches;
+    }
+    const withoutLoad=withoutTrailingPrescriptionNotes(trimmed);
     if(withoutLoad){
       const label=lookup(withoutLoad)||lookup(cleanRx(withoutLoad));
       if(label)return [label];
@@ -3601,7 +3617,8 @@ const EXERCISE_ALIASES={
   'air bike':['assault bike','assault bike (erg machine)','assault airbike'],
   'rowerg':['row erg','row (erg machine)','rowing ergometer','remo'],
   'skierg':['ski erg','ski (erg machine)','ski'],
-  'bikeerg':['bike erg','erg bike']
+  'bikeerg':['bike erg','erg bike'],
+  'tuck l sit':['tuck l sit hold','tuck l sit (parallettes)','tuck l sit hold (parallettes)']
 };
 function normalizeSearchText(value){
   return String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[-_/()]+/g,' ').replace(/[^a-z0-9\s]+/g,' ').replace(/\s+/g,' ').trim();
