@@ -3673,6 +3673,7 @@ const EXERCISE_ALIASES={
   'bikeerg':['bike erg','erg bike'],
   'run':['corrida','corre','5k run','run 5k','5 km run','run 5 km'],
   'weighted dip dip station':['weighted dip','weighted dips'],
+  'pseudo planche push up':['pseudo push up','pseudo push ups','pseudo planche push ups'],
   'pseudo plank':['pseudo plank on parallettes','pseudo plank (parallettes)','pseudo plank (paralelas)','pseudo plank (paraletes)','pseudo plank on low parallettes'],
   'ring elbow drop ring russian push up':['ring elbow drop','ring elbow drops','ring russian push up','russian push up on rings'],
   'single arm band bent over row':['band uni over row','band uni bent over row','single arm band bent over rows','unilateral band bent over row','band bent over row unilateral'],
@@ -3727,6 +3728,10 @@ function exerciseLevelMatches(value,filter){
 
 function findExerciseByReference(reference){
   const target=normalizeSearchText(reference);if(!target)return null;
+  if(target==='pseudo push up'||target==='pseudo push ups'){
+    const canonical=(S.exerciseLibrary||[]).find(e=>e.is_active!==false&&normalizeSearchText(e.name)==='pseudo planche push up');
+    if(canonical)return normalizeExercise(canonical);
+  }
   for(const raw of (S.exerciseLibrary||[])){
     const e=normalizeExercise(raw);
     if(normalizeSearchText(e.name)===target)return e;
@@ -3884,8 +3889,11 @@ async function toggleExerciseActive(id,val){
 }
 const EXERCISE_FAVORITES_KEY='francikallos.exerciseFavorites.v1';
 const EXERCISE_RECENTS_KEY='francikallos.exerciseRecents.v1';
+const MERGED_EXERCISE_IDS={
+  '5ef48cb0-3deb-48f9-bac0-a43c77552e07':'38d750e2-77ec-47ac-a67c-56aeaafde63d'
+};
 function exerciseStoredIds(key){
-  try{const v=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(v)?v.filter(Boolean):[];}catch(_){return [];}
+  try{const v=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(v)?[...new Set(v.filter(Boolean).map(id=>MERGED_EXERCISE_IDS[id]||id))]:[];}catch(_){return [];}
 }
 function saveExerciseStoredIds(key,ids){try{localStorage.setItem(key,JSON.stringify([...new Set(ids.filter(Boolean))]));}catch(_){}}
 function exerciseFavoriteIds(){return exerciseStoredIds(EXERCISE_FAVORITES_KEY);}
