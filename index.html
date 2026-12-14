@@ -1455,7 +1455,7 @@ function matchBlockExercises(content,library){
   };
   for(const raw of library){
     const e=normalizeExercise(raw);
-    if(!e.name)continue;
+    if(!e.name||!e.is_active)continue;
     const key=normalizeSearchText(e.name);
     add(exact,key,e);
     const equivalent=canonicalEquivalents[key];
@@ -1519,6 +1519,59 @@ function matchBlockExercises(content,library){
     if(keep.length===groups.length)return null;
     return label+keep.map(group=>' ('+group+')').join('');
   }
+  // Match complete catalogue names inside prose, never individual search terms.
+  const starts=new Map();
+  for(const key of new Set([...exact.keys(),...alias.keys()])){
+    const exercise=exact.has(key)?exact.get(key):alias.get(key);
+    if(!exercise)continue;
+    const words=key.split(' ');
+    const rows=starts.get(words[0])||[];
+    rows.push({words,exercise});
+    starts.set(words[0],rows);
+  }
+  for(const rows of starts.values())rows.sort((a,b)=>b.words.length-a.words.length);
+  const variantBefore= /\b(?:weighted|loaded|elevated|decline|incline|deficit|knee|kneeling|ring|rings|cable|band|machine|smith|dumbbell|barbell|single arm|one arm|single leg|one leg|feet elevated|neutral grip|close grip|wide grip|argolas|maquina|halter(?:es)?|barra|bar|fly|floor|elastico)\s*$/;
+  const variantAfter= /^(?:(?:on|with|using|em|nas?|nos?|com|usando) )?(?:(?:the|as|os|a|o|uma?) )?(?:rings?|argolas|machines?|maquina|cable|cabo|smith|dumbbells?|halter(?:es)?|barbell|bands?|elastico|forearms?|antebracos?|knees?|joelhos?|parallettes|paralelas|bench|banco|treadmill|passadeira|feet elevated|pes elevados|one arm|single arm|um braco|unilateral|neutral grip|close grip|wide grip|pega neutra|pega fechada|pega larga)\b/;
+  function embedded(segment){
+    if(/^(?:[-*•▪]\s*)?(?:notas?|observa[cç][aã]o|descanso|rest|evita|avoid)\s*[:=]/i.test(segment))return [];
+    const depthAt=[];
+    let depth=0;
+    for(let i=0;i<segment.length;i++){
+      depthAt[i]=depth;
+      if(segment[i]==='('||segment[i]==='[')depth++;
+      if(segment[i]===')'||segment[i]===']')depth=Math.max(0,depth-1);
+    }
+    const words=[...segment.matchAll(/[\p{L}\p{N}\p{M}]+/gu)].flatMap(m=>{
+      const word=normalizeSearchText(m[0]);
+      return word?[{word,start:m.index,end:m.index+m[0].length}]:[];
+    });
+    const found=[];
+    for(let i=0;i<words.length;i++){
+      if(depthAt[words[i].start])continue;
+      const rows=starts.get(words[i].word)||[];
+      const row=rows.find(({words:key})=>key.every((word,j)=>words[i+j]?.word===word));
+      if(!row)continue;
+      const end=i+row.words.length-1;
+      const rawBefore=segment.slice(0,words[i].start);
+      const rawAfter=segment.slice(words[end].end);
+      const prefix=normalizeSearchText(rawBefore);
+      const suffix=normalizeSearchText(rawAfter);
+      i=end;
+      // Do not turn an unknown equipment or movement variant into the base exercise.
+      if(variantBefore.test(prefix)&&!/[;:+/|—–]\s*$/.test(rawBefore))continue;
+      if(variantAfter.test(suffix)&&!/^\s*(?:[,;:+/|—–]|\bou\b|\bor\b)/i.test(rawAfter)){
+        // Supported names can repeat their own equipment as a coaching cue.
+        const first=suffix.replace(/^(?:(?:on|with|using|em|nas?|nos?|com|usando) )?(?:(?:the|as|os|a|o|uma?) )?/,'').split(' ')[0];
+        if(!normalizeSearchText(row.exercise.name).split(' ').includes(first))continue;
+      }
+      if(/\b(?:sem|skip|avoid|evita|nao (?:fazer|fazer o|fazer a)|em vez de)\s*$/.test(prefix))continue;
+      if(row.exercise.name==='Run'&&/^(?:the |a |o )?(?:timer|rel[oó]gio|app)\b/i.test(suffix))continue;
+      found.push(row.exercise);
+      // A clearly labelled note after a prescription must not add another demo.
+      if(/^\s*(?:[—–:;,]|-\s)?\s*(?:notas?|observa[cç][aã]o|tempo)\s*[:=]/i.test(rawAfter))break;
+    }
+    return found;
+  }
   function resolve(segment){
     const trimmed=segment.trim();
     if(!trimmed)return [];
@@ -1544,7 +1597,7 @@ function matchBlockExercises(content,library){
       const label=lookup(note[1])||lookup(cleanRx(note[1]));
       if(label)return [label];
     }
-    return [];
+    return embedded(trimmed);
   }
   const found=[],seen=new Set();
   for(const line of String(content).split(/\\n|\r?\n/)){
@@ -1556,8 +1609,8 @@ function matchBlockExercises(content,library){
   return found;
 }
 
-function renderBlockDemos(content){
-  const found=matchBlockExercises(content,S.exerciseLibrary);
+function renderBlockDemos(content,blockName){
+  const found=matchBlockExercises(content||blockName,S.exerciseLibrary);
   if(!found.length)return '';
   return `<div class="block-demos">
     <div class="block-demos-title">Demonstrações</div>
@@ -2795,7 +2848,7 @@ function renderBlockPT(b,workoutId){
       <button class="block-video-btn" onclick="openCopyBlock('${b.id}')" style="color:var(--blue);background:rgba(74,154,245,0.08)">Copiar</button>
     </div>
     <div class="block-content">${safeContent(b.content)}</div>
-    ${renderBlockDemos(b.content)}
+    ${renderBlockDemos(b.content,b.name)}
     ${b.has_score&&b.score_label?`<div style="font-size:11px;color:var(--muted);padding:4px 14px 8px;font-style:italic"> ${b.score_label}</div>`:''}
     ${score?`<div style="margin:0 14px 12px;padding:9px 11px;border-radius:8px;background:rgba(200,245,74,0.08);border:1px solid rgba(200,245,74,0.18);display:flex;align-items:center;justify-content:space-between;gap:10px"><span style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px">Score registado</span><strong style="font-size:15px;color:var(--accent)">${escapeProgressText(score.value)}</strong></div>`:''}
   </div>`;
@@ -3618,6 +3671,8 @@ const EXERCISE_ALIASES={
   'rowerg':['row erg','row (erg machine)','rowing ergometer','remo'],
   'skierg':['ski erg','ski (erg machine)','ski'],
   'bikeerg':['bike erg','erg bike'],
+  'run':['corrida','corre','5k run','run 5k','5 km run','run 5 km'],
+  'weighted dip dip station':['weighted dip','weighted dips'],
   'tuck l sit':['tuck l sit hold','tuck l sit (parallettes)','tuck l sit hold (parallettes)']
 };
 function normalizeSearchText(value){
@@ -4429,7 +4484,7 @@ function renderClientBlock(b,videos){
       ${vidBtn}
     </div>
     <div class="cv-block-content">${safeContent(b.content)}</div>
-    ${renderBlockDemos(b.content)}
+    ${renderBlockDemos(b.content,b.name)}
     ${hasTimer?`<div class="timer-wrap">${renderTimer(b)}</div>`:''}
   </div>`;
 }
