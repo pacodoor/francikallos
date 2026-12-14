@@ -1578,6 +1578,15 @@ function matchBlockExercises(content,library){
     const prescription=cleanRx(trimmed);
     const match=lookup(trimmed)||lookup(prescription);
     if(match)return [match];
+    // An explicitly numbered parenthetical list can prescribe alternatives, not only cues.
+    const choices=trimmed.match(/\((\s*\d+\s*[-–.)]\s+[^()]*)\)\s*[.!]?\s*$/);
+    if(choices){
+      const labels=choices[1].split(/(?:^|[,;])\s*\d+\s*[-–.)]\s+/).filter(Boolean);
+      if(labels.length>1){
+        const alternatives=labels.map(resolve);
+        if(alternatives.every(items=>items.length===1))return alternatives.flat();
+      }
+    }
     const combos=splitOutsideParens(trimmed,/[+;|]/);
     if(combos.length>1)return combos.flatMap(resolve);
     // Resolve explicit alternatives only when every option names an exact exercise.
