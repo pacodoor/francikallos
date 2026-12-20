@@ -610,6 +610,8 @@ input,select,textarea{font-family:var(--fb)}
 .recap-slide{min-height:320px;display:flex;flex-direction:column;justify-content:center;overflow-wrap:anywhere}.recap-slide h2{font-size:clamp(32px,8vw,46px);line-height:1.12;margin:14px 0}.recap-slide p{font-size:17px;line-height:1.6;color:var(--text)}.recap-number{font-size:clamp(70px,20vw,108px);font-weight:900;line-height:1.1;color:var(--accent)}.recap-kicker{font-size:14px;text-transform:uppercase;letter-spacing:2px;color:var(--accent)}
 .recap-actions{display:flex;gap:10px;margin-top:22px}.recap-actions button{flex:1;padding:13px;border-radius:12px;border:1px solid #ffffff55;font:inherit;font-weight:700;background:transparent;color:#fff;cursor:pointer}.recap-actions button:last-child{background:var(--accent);color:var(--bg)}.recap-actions button:disabled{opacity:.35;cursor:default}.recap-foot{font-size:13px;color:#b8b8b8;margin-top:18px;line-height:1.5}
 
+.fc1-panel{border:1px solid var(--border);border-radius:10px;background:var(--s1);padding:12px;margin:12px}.fc1-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.fc1-rx{color:#aaa;font-size:12px;margin:6px 0;overflow-wrap:anywhere}.fc1-ex{padding:10px 0;border-top:1px solid var(--border);margin-top:8px}.fc1-pill{font-size:11px;color:var(--accent);border:1px solid var(--border);padding:3px 8px;border-radius:20px;margin-left:6px}.fc1-set,.fc1-editor{padding:10px;border:1px solid var(--border);border-radius:9px;margin:8px 0;background:var(--bg)}.fc1-editor{background:var(--s2);padding:12px}.fc1-saved{border-color:rgba(74,245,160,.45)}.fc1-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:8px 0}.fc1-grid label{font-size:11px;color:#bbb;display:flex;flex-direction:column;gap:4px;min-width:0}.fc1-grid input,.fc1-grid select{font-size:16px;min-height:42px;width:100%}.fc1-checks{display:flex;gap:6px;flex-wrap:wrap}.fc1-checks label{display:flex;align-items:center;gap:5px;border:1px solid var(--border);border-radius:7px;padding:7px;font-size:12px}.fc1-checks input{accent-color:var(--accent)}.fc1-actions,.fc1-add{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:8px}.fc1-add select{flex:1;min-width:150px}.fc1-error{color:#f57878;font-size:12px}.fc1-result{display:flex;flex-wrap:wrap;gap:7px;font-size:12px;margin:6px 0}.fc1-result span{background:var(--s2);padding:4px 7px;border-radius:6px;overflow-wrap:anywhere}.fc1-panel .btn,.fc1-add .btn{min-height:34px;white-space:normal}@media(max-width:520px){.fc1-panel{margin:8px;padding:9px}.fc1-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 </style>
 </head>
 <body>
@@ -1096,6 +1098,7 @@ input,select,textarea{font-family:var(--fb)}
     <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.6">O cliente abre este link no browser e vê os treinos marcados como "Enviado". Pode ver os vídeos e marcar como concluído - sem conta, sem registo.</p>
     <div class="form-group"><label class="form-label">Link de acesso</label>
       <div class="link-box"><input class="link-input" id="shareLinkInput" readonly><button class="copy-btn" onclick="copyLink()">Copiar</button></div>
+      <button id="fc1-issue-key" type="button" class="btn btn-ghost btn-sm" style="display:none;margin-top:8px" onclick="fc1IssueClientKey(this)">Gerar link seguro de registo individual</button>
     </div>
     <div style="display:flex;gap:7px;margin-top:4px">
       <button class="btn btn-ghost" style="flex:1" onclick="openWhatsApp()"> WhatsApp</button>
@@ -1357,6 +1360,7 @@ function startPolling(){
           if(w&&w.status!=='done'){w.status='done';sb.from('workouts').update({status:'done'}).eq('id',w.id);}
           S.completions.push(c);
         });
+        if(FC1_RELEASE_ENABLED)await FC1.load('pt',null);
         updateNewBadge(incoming);
         if(document.getElementById('page-workouts').classList.contains('active'))renderWorkouts();
         renderDashboard();
@@ -1684,6 +1688,7 @@ async function loadAll(){
   ]);
   S.pendingIntakes=pending.data||[];S.clients=c.data||[];S.clientIntakes=intakes.data||[];S.workouts=w.data||[];S.blocks=b.data||[];S.videos=v.data||[];S.completions=comp.data||[];S.scores=scores.data||[];S.exerciseLibrary=exlib.data||[];
   await applyExerciseLibraryMigrations();
+  if(FC1_RELEASE_ENABLED)await FC1.load('pt',null);
   applyCompletionStatus();
   updateNewBadge(unseenCompletions(S.completions));
   document.getElementById('st-clients').textContent=S.clients.filter(isActiveClient).length;
@@ -2200,8 +2205,9 @@ function editClient(id){
 }
 
 async function deleteClient(id){
+  if(S.workouts.some(w=>w.client_id===id&&FC1.workoutHasPlan(w.id)))return toast('Cliente com histórico individual. Utiliza Desativar, para manter o histórico.','err');
   if(!confirm('Apagar este cliente e todos os seus treinos?'))return;
-  await sb.from('clients').delete().eq('id',id);
+  const {error}=await sb.from('clients').delete().eq('id',id);if(error)return toast('Não foi possível apagar: '+error.message,'err');
   toast('Cliente apagado');await loadAll();renderDashboard();
 }
 
@@ -2862,6 +2868,7 @@ function renderBlockPT(b,workoutId){
     </div>
     <div class="block-content">${safeContent(b.content)}</div>
     ${renderBlockDemos(b.content,b.name)}
+    ${FC1.ptBlock(b)}
     ${b.has_score&&b.score_label?`<div style="font-size:11px;color:var(--muted);padding:4px 14px 8px;font-style:italic"> ${b.score_label}</div>`:''}
     ${score?`<div style="margin:0 14px 12px;padding:9px 11px;border-radius:8px;background:rgba(200,245,74,0.08);border:1px solid rgba(200,245,74,0.18);display:flex;align-items:center;justify-content:space-between;gap:10px"><span style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px">Score registado</span><strong style="font-size:15px;color:var(--accent)">${escapeProgressText(score.value)}</strong></div>`:''}
   </div>`;
@@ -2905,6 +2912,7 @@ async function setStatus(id,status){
   try{
     await ensureFreshSession();
     const current=workoutRealStatus(S.workouts.find(x=>x.id===id)||{});
+    if(FC1.lockedWorkout(id)&&status!=='done')throw Error('Treino com registos individuais protegido; não pode ser reaberto.');
     const{error:we}=await sb.from('workouts').update({status}).eq('id',id);
     if(we)throw new Error(we.message||'Não foi possível alterar o estado');
 
@@ -3146,12 +3154,13 @@ async function saveWorkout(){
     let wId=id;
 
     if(id){
-      const{error}=await sb.from('workouts').update(data).eq('id',id);
-      if(error)throw new Error(error.message||'Não foi possível atualizar o treino');
-
       const existing=S.blocks.filter(b=>b.workout_id===id);
       const existingIds=new Set(existing.map(b=>b.id));
       const keptIds=new Set(blockData.filter(b=>b.id&&existingIds.has(b.id)).map(b=>b.id));
+      if(existing.some(b=>!keptIds.has(b.id)&&FC1.hasPlan(b.id)))throw Error('Remove primeiro a prescrição individual do bloco; se já houver resultados, mantém o bloco.');
+
+      const{error}=await sb.from('workouts').update(data).eq('id',id);
+      if(error)throw new Error(error.message||'Não foi possível atualizar o treino');
 
       // Update existing blocks one by one so their IDs (and historical scores) remain valid.
       for(const b of blockData.filter(b=>b.id&&existingIds.has(b.id))){
@@ -3219,14 +3228,16 @@ function editWorkout(id){
 }
 
 async function deleteWorkout(id){
+  if(FC1.workoutHasPlan(id))return toast('Treino com prescrição individual. Protege o histórico; remove primeiro a prescrição sem registos.','err');
   if(!confirm('Apagar este treino?'))return;
-  await sb.from('workouts').delete().eq('id',id);
+  const {error}=await sb.from('workouts').delete().eq('id',id);if(error)return toast('Não foi possível apagar: '+error.message,'err');
   toast('Treino apagado');await loadAll();renderWorkouts();
 }
 
 async function duplicateWorkout(id){
   const w=S.workouts.find(x=>x.id===id);
   if(!w){toast('Treino não encontrado','err');return;}
+  if(FC1.workoutHasPlan(id)&&!confirm('A cópia mantém o treino em texto, mas não copia ainda a prescrição individual nem os resultados. Continuar?'))return;
   const newWorkout={
     client_id:w.client_id,
     title:(w.title||'Treino')+' (cópia)',
@@ -3302,6 +3313,7 @@ function templateSearchText(t){
 async function saveWorkoutAsTemplate(id){
   const w=S.workouts.find(x=>x.id===id);
   if(!w){toast('Treino não encontrado','err');return;}
+  if(FC1.workoutHasPlan(id)&&!confirm('O modelo mantém o treino em texto, mas não inclui ainda a prescrição individual nem os resultados. Continuar?'))return;
   const suggested=w.title||'Modelo de treino';
   const name=prompt('Nome do modelo:',suggested);
   if(name===null)return;
@@ -3453,6 +3465,7 @@ async function copyWorkoutToClient(){
   const title=document.getElementById('copyWorkoutTitle').value.trim();
   const w=S.workouts.find(x=>x.id===id);
   if(!w||!targetClientId){toast('Escolhe o cliente destino','err');return;}
+  if(FC1.workoutHasPlan(id)&&!confirm('A cópia mantém o treino em texto, mas não copia ainda a prescrição individual nem os resultados. Continuar?'))return;
   const newWorkout={
     client_id: targetClientId,
     title: title || ((w.title||'Treino')+' (cópia)'),
@@ -3517,6 +3530,7 @@ async function copyBlockToTarget(){
   let workoutId=document.getElementById('copyBlockWorkout').value;
   const b=S.blocks.find(x=>x.id===blockId);
   if(!b||!clientId){toast('Dados incompletos','err');return;}
+  if(FC1.hasPlan(blockId)&&!confirm('A cópia mantém o bloco em texto, mas não copia ainda a prescrição individual nem os resultados. Continuar?'))return;
   if(workoutId==='__new__'){
     const title=document.getElementById('copyBlockNewTitle').value.trim()||'Treino com bloco copiado';
     const{data:rows,error}=await sb.from('workouts').insert({client_id:clientId,title,day:null,week:null,duration:null,notes:'',status:'prep'}).select('*');
@@ -4108,11 +4122,12 @@ function openShareModal(){
   const c=S.clients.find(x=>x.id===S.currentClientId);if(!c)return;
   document.getElementById('shareTitle').textContent='Link · '+c.name;
   document.getElementById('shareLinkInput').value=location.origin+location.pathname+'?t='+c.access_token;
+  document.getElementById('fc1-issue-key').style.display=FC1_RELEASE_ENABLED?'inline-flex':'none';
   openModal('modalShare');
 }
 function copyLink(){navigator.clipboard.writeText(document.getElementById('shareLinkInput').value);toast('Link copiado!');}
-function openWhatsApp(){const url=document.getElementById('shareLinkInput').value;const c=S.clients.find(x=>x.id===S.currentClientId);window.open(`https://wa.me/?text=Olá ${c?.name?.split(' ')[0]}! Aqui estão os teus treinos: ${url}`);}
-function openEmail(){const url=document.getElementById('shareLinkInput').value;const c=S.clients.find(x=>x.id===S.currentClientId);window.open(`mailto:?subject=Os teus treinos CaliPT&body=Olá ${c?.name?.split(' ')[0]}!%0A%0AOs teus treinos estão aqui:%0A${url}`);}
+function openWhatsApp(){const url=document.getElementById('shareLinkInput').value;const c=S.clients.find(x=>x.id===S.currentClientId);window.open('https://wa.me/?text='+encodeURIComponent('Olá '+(c?.name?.split(' ')[0]||'')+'! Aqui estão os teus treinos: '+url));}
+function openEmail(){const url=document.getElementById('shareLinkInput').value;const c=S.clients.find(x=>x.id===S.currentClientId);window.open('mailto:?subject='+encodeURIComponent('Os teus treinos CaliPT')+'&body='+encodeURIComponent('Olá '+(c?.name?.split(' ')[0]||'')+'!\n\nOs teus treinos estão aqui:\n'+url));}
 
 // ==========================================
 //  CLIENT PUBLIC VIEW
@@ -4262,6 +4277,7 @@ async function showClientView(token){
   let clientScores=[];
   const{data:sc}=await sb.from('scores').select('*').eq('client_id',client.id).order('recorded_at',{ascending:true});
   clientScores=sc||[];
+  if(FC1_RELEASE_ENABLED)await FC1.load('client',{key:fc1ClientKey(),clientId:client.id});
   // Keep the public client state complete: progression/history needs the workout
   // metadata to match each historical score to the correct test (Run, Jump rope, etc.).
   S.workouts=workouts||[];
@@ -4323,7 +4339,7 @@ async function showClientView(token){
           </div>
         </div>
         <div class="cv-blocks" style="display:none">
-          ${blks.map(b=>renderClientBlock(b,videos||[])).join('')}
+          ${blks.map(b=>renderClientBlock(b,videos||[],isDone)).join('')}
           ${w.notes?`<div style="font-size:12px;color:var(--muted);line-height:1.6;padding:4px 2px"> ${w.notes}</div>`:''}
         </div>
         <button class="complete-btn ${isDone?'done':''}" id="cbtn-${w.id}" onclick="clientComplete('${w.id}')" ${isDone?'disabled':''}>
@@ -4388,6 +4404,7 @@ async function showClientView(token){
     <div id="cv-progress-panel" role="tabpanel" style="display:none"></div>
   `;
 
+  if(FC1_RELEASE_ENABLED&&FC1.failed())content.insertAdjacentHTML('afterbegin','<div class="fc1-panel" role="alert">Não foi possível validar o link seguro. Pede um novo link ao teu PT.</div>');
   renderClientProgress(client,visibleWks,completions,clientScores);
   setupAnnualRecap(client,visibleWks,completions);
 
@@ -4520,6 +4537,7 @@ async function silentSync(){
     const btn=document.getElementById('cbtn-'+c.workout_id);
     const circ=document.getElementById('dcirc-'+c.workout_id);
     if(btn&&!btn.classList.contains('done')){
+      if(FC1_RELEASE_ENABLED){const card=document.getElementById('cwc-'+c.workout_id);card?.querySelectorAll('.fc1-panel input,.fc1-panel select,.fc1-panel button').forEach(el=>{el.disabled=true;});}
       btn.classList.add('done');
       btn.textContent='✓ Treino concluido';
       btn.disabled=true;
@@ -4528,7 +4546,7 @@ async function silentSync(){
   });
 }
 
-function renderClientBlock(b,videos){
+function renderClientBlock(b,videos,done=false){
   _blockRegistry[b.id]=b;
   const hasTimer=b.timer_type&&b.timer_type!=='none';
   const timerBadge=hasTimer?`<span class="timer-badge"> ${timerLabel(b)}</span>`:'';
@@ -4542,6 +4560,7 @@ function renderClientBlock(b,videos){
     </div>
     <div class="cv-block-content">${safeContent(b.content)}</div>
     ${renderBlockDemos(b.content,b.name)}
+    ${FC1.clientBlock(b,done)}
     ${hasTimer?`<div class="timer-wrap">${renderTimer(b)}</div>`:''}
   </div>`;
 }
@@ -4936,6 +4955,7 @@ let _feedbackEffort=null;
 let _feedbackDiscomfort=null;
 
 function clientComplete(wId){
+  const remaining=FC1.incomplete(wId);if(remaining&&!confirm('Existem '+remaining+' séries por registar. Concluir assim?'))return;
   const btn=document.getElementById('cbtn-'+wId);
   if(!btn||btn.disabled||btn.dataset.saving==='1')return;
   _feedbackWorkoutId=wId;_feedbackDifficulty=null;_feedbackEffort=null;_feedbackDiscomfort=null;
@@ -5005,7 +5025,8 @@ async function confirmClientComplete(){
     feedback_comment:(document.getElementById('feedbackComment')?.value||'').trim()||null
   };
   try{
-    const{error}=await sb.from('completions').insert(payload).minimal();
+    const routed=await fc1CompletionRoute(wId,payload);
+    const {error}=routed||await sb.from('completions').insert(payload).minimal();
     const duplicate=error&&(error.code==='23505'||/duplicate|unique/i.test(error.message||''));
     if(error&&!duplicate)throw new Error(error.message||'não foi possível guardar');
     if(duplicate){
@@ -5015,7 +5036,7 @@ async function confirmClientComplete(){
       await showClientView(params.get('t'));
       return;
     }
-    try{await sb.from('workouts').update({status:'done'}).eq('id',wId);}catch(_){}
+    if(!routed?.secure){try{await sb.from('workouts').update({status:'done'}).eq('id',wId);}catch(_){}}
     closeWorkoutFeedback();
     btn.classList.add('done');btn.textContent='✓ Treino concluído';
     if(circ){circ.classList.add('done');circ.textContent='✓';}
@@ -5105,6 +5126,167 @@ async function rejectPendingIntake(id){
  const {error}=await sb.from('pending_client_intakes').update({status:'rejected',reviewed_at:new Date().toISOString()}).eq('id',id).eq('status','pending');
  if(error){toast('Erro ao rejeitar: '+error.message,'err');return}
  document.getElementById('pendingReviewOverlay')?.remove();S.pendingIntakes=S.pendingIntakes.filter(item=>item.id!==id);renderPendingIntakes();toast('Avaliação rejeitada e arquivada.');refreshPendingIntakes().catch(e=>console.warn('Atualização das avaliações:',e));
+}
+
+
+// Release candidate. Keep false until migration, permissions audit, and explicit release approval.
+// Do not use any existing legacy access token as the new authorization secret.
+const FC1_RELEASE_ENABLED=false;
+const FC1=(()=>{
+ const fields={
+ reps:{label:'Repetições',type:'number',min:0,max:10000,step:1},
+ load:{label:'Carga extra (kg)',type:'number',min:0,max:1500,step:.01},
+ seconds:{label:'Tempo (s)',type:'number',min:0,max:86400,step:.1},
+ distance:{label:'Distância (m)',type:'number',min:0,max:1000000,step:.1},
+ assist:{label:'Assistência / elástico',type:'text',max:100},
+ height:{label:'Altura da caixa (cm)',type:'number',min:0,max:300,step:.1},
+ rpe:{label:'RPE (1–10)',type:'number',min:1,max:10,step:.5,optional:true},
+ rir:{label:'RIR',type:'number',min:0,max:20,step:1,optional:true},
+ side:{label:'Lado',type:'select',optional:true},
+ note:{label:'Observação',type:'text',max:250,optional:true}};
+ const roles=['pt','client'];let mode=null,access=null,api=null,entries=new Map(),editing=null,loadError=false;
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const idOk=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
+ const copy=x=>JSON.parse(JSON.stringify(x));
+ const id=()=>crypto.randomUUID();
+ const btn=(text,handler,attrs='')=>'<button type="button" class="btn btn-ghost btn-sm" '+attrs+' onclick="'+handler+'">'+text+'</button>';
+ function message(s,err=false){toast(s,err?'err':undefined)}
+ function record(bid){return entries.get(bid)||{block_id:bid,plan:[],logs:[]}}
+ function saved(r,e,n){return r.logs.find(l=>l.exercise_id===e.id&&l.set_no===n)}
+ function count(r,e){return r.logs.filter(l=>l.exercise_id===e.id).length}
+ function validatePlan(p){
+  if(!Array.isArray(p)||p.length>40)throw Error('Máximo de 40 exercícios por bloco.');
+  const used=new Set();
+  for(const e of p){
+   if(!idOk(e.id)||used.has(e.id)||!String(e.name||'').trim()||e.name.length>150||!Number.isInteger(e.sets)||e.sets<1||e.sets>50||!Number.isInteger(e.rest)||e.rest<0||e.rest>3600||typeof e.target!=='string'||e.target.length>100||typeof e.note!=='string'||e.note.length>250||!Array.isArray(e.fields)||new Set(e.fields).size!==e.fields.length||e.fields.some(k=>!Object.hasOwn(fields,k))||!e.fields.some(k=>!fields[k].optional))throw Error('Confirma a configuração de '+e.name+'.');
+   used.add(e.id);
+  }return p;
+ }
+ function validateValues(e,raw){
+  const values={};
+  if(Object.keys(raw).some(k=>!e.fields.includes(k)))throw Error('Campo não prescrito.');
+  for(const k of e.fields){const f=fields[k],v=raw[k];if(v===null||v===undefined||String(v).trim()===''){if(!f.optional)throw Error('Preenche '+f.label+'.');continue}
+   if(f.type==='number'){
+    const n=Number(v);
+    if(!Number.isFinite(n)||n<f.min||n>f.max||Math.abs((n-f.min)/f.step-Math.round((n-f.min)/f.step))>1e-6)throw Error('Valor inválido: '+f.label);
+    values[k]=n;
+   } else if(f.type==='select'){if(!['Direito','Esquerdo','Ambos'].includes(v))throw Error('Lado inválido.');values[k]=v;}
+   else{if(typeof v!=='string'||v.length>f.max)throw Error('Valor inválido: '+f.label);values[k]=v.trim();}
+  }return values;
+ }
+ function configure(a){api=a}
+ async function load(role,credential){
+  if(!FC1_RELEASE_ENABLED||!roles.includes(role)||!api)return false;
+  mode=role;access=credential;entries=new Map();loadError=false;
+  if(role==='client'&&!credential?.key)return true;
+  try{const rows=await api.get(role,credential);if(!Array.isArray(rows))throw Error('Resposta inválida.');for(const r of rows||[])if(idOk(r.block_id))entries.set(r.block_id,r);return true;}
+  catch(e){loadError=true;console.warn('Registo individual indisponível.');return false}
+ }
+ function report(r){
+  if(!r.plan.length)return '';
+  return r.plan.map(e=>'<div class="fc1-ex"><strong>'+esc(e.name)+'</strong><span class="fc1-pill">'+count(r,e)+'/'+e.sets+' séries</span><p class="fc1-rx">'+e.sets+' séries · '+esc(e.target)+' · Descanso '+e.rest+'s</p>'+r.logs.filter(x=>x.exercise_id===e.id).sort((a,b)=>a.set_no-b.set_no).map(l=>'<div class="fc1-result"><strong>Série '+l.set_no+'</strong> '+formatValues(l.values)+'</div>').join('')+'</div>').join('');
+ }
+ function ptBlock(b){if(!FC1_RELEASE_ENABLED||!idOk(b.id))return '';const r=record(b.id);return '<section class="fc1-panel"><div class="fc1-head"><strong>Registo individual</strong>'+btn(r.plan.length?'Editar registos previstos':'Configurar registo',"FC1.open('"+b.id+"')")+'</div>'+(loadError?'<p class="fc1-rx">Não foi possível carregar os registos.</p>':r.plan.length?report(r):'<p class="fc1-rx">Modo simples — sem registo individual.</p>')+'</section>'}
+ function getBlock(bid){return S.blocks.find(b=>b.id===bid)}
+ function planLocked(bid){const b=getBlock(bid),w=b&&S.workouts.find(w=>w.id===b.workout_id);return !b||!w||workoutRealStatus(w)==='done'||!!record(bid).locked_at||record(bid).logs.length>0}
+ function open(bid){
+  if(!FC1_RELEASE_ENABLED||mode!=='pt'||loadError)return message('Registos indisponíveis. Atualiza a APP e tenta novamente.',true);
+  const b=getBlock(bid);if(!b)return;
+  if(planLocked(bid))return message('A prescrição está protegida porque existem registos ou o treino foi concluído.',true);
+  editing={bid,plan:copy(record(bid).plan),busy:false};
+  let host=document.getElementById('fc1-modal');
+  if(!host){host=document.createElement('div');host.id='fc1-modal';host.className='modal-bg';host.innerHTML='<div class="modal modal-wide"><div class="modal-head"><div class="modal-title">Registo individual</div><button type="button" class="modal-close" onclick="FC1.close()">×</button></div><div class="modal-body" id="fc1-form"></div><div class="modal-foot"><button type="button" class="btn btn-ghost" onclick="FC1.close()">Cancelar</button><button type="button" class="btn btn-accent" id="fc1-save" onclick="FC1.savePlan()">Guardar prescrição</button></div></div>';document.body.appendChild(host)}
+  host.classList.add('open');renderEditor();
+ }
+ function close(){if(editing?.busy)return;editing=null;document.getElementById('fc1-modal')?.classList.remove('open')}
+ function options(){
+  return (S.exerciseLibrary||[]).filter(e=>e.is_active!==false&&idOk(e.id)).sort((a,b)=>a.name.localeCompare(b.name)).map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+'</option>').join('');
+ }
+ function renderEditor(){
+  const b=getBlock(editing.bid);
+  document.getElementById('fc1-form').innerHTML='<p class="fc1-rx">'+esc(b.name)+' · Os exercícios não selecionados mantêm o modo simples.</p><div class="fc1-add"><select class="form-input" id="fc1-pick" aria-label="Exercício da biblioteca"><option value="">Escolher exercício da biblioteca…</option>'+options()+'</select>'+btn('+ Adicionar','FC1.add()')+'</div>'+editing.plan.map((e,i)=>'<div class="fc1-editor"><div class="fc1-head"><strong>'+esc(e.name)+'</strong>'+btn('Remover','FC1.remove('+i+')')+'</div><div class="fc1-grid"><label>Séries<input class="form-input" type="number" min="1" max="50" value="'+e.sets+'" onchange="FC1.change('+i+',\'sets\',this.value)"></label><label>Objetivo prescrito<input class="form-input" maxlength="100" placeholder="8–10 reps" value="'+esc(e.target)+'" onchange="FC1.change('+i+',\'target\',this.value)"></label><label>Descanso (s)<input class="form-input" type="number" min="0" max="3600" value="'+e.rest+'" onchange="FC1.change('+i+',\'rest\',this.value)"></label><label>Notas do PT<input class="form-input" maxlength="250" value="'+esc(e.note)+'" onchange="FC1.change('+i+',\'note\',this.value)"></label></div><p class="fc1-rx">Campos a apresentar ao cliente</p><div class="fc1-checks">'+Object.entries(fields).map(([k,f])=>'<label><input type="checkbox" '+(e.fields.includes(k)?'checked':'')+' onchange="FC1.field('+i+',\''+k+'\',this.checked)">'+esc(f.label)+'</label>').join('')+'</div></div>').join('')+(editing.plan.length?'':'<p class="fc1-rx">Sem exercícios de registo individual.</p>');
+ }
+ function add(){if(editing?.busy)return;const e=(S.exerciseLibrary||[]).find(e=>e.id===document.getElementById('fc1-pick').value);if(!e)return message('Escolhe um exercício.',true);const isTime=/hold|planche|plank|isometric/i.test(e.name);editing.plan.push({id:id(),library_id:e.id,name:e.name,sets:3,target:'',rest:60,note:'',fields:isTime?['seconds']:['reps']});renderEditor()}
+ function remove(i){if(!editing?.busy){editing.plan.splice(i,1);renderEditor()}}
+ function change(i,k,v){if(editing?.busy||!editing.plan[i])return;editing.plan[i][k]=['sets','rest'].includes(k)?v===''?NaN:Number(v):v;}
+ function field(i,k,v){if(editing?.busy||!editing.plan[i]||!Object.hasOwn(fields,k))return;const p=editing.plan[i];p.fields=v?[...new Set([...p.fields,k])]:p.fields.filter(x=>x!==k)}
+ async function savePlan(){
+  if(!editing||editing.busy||planLocked(editing.bid))return;
+  try{validatePlan(editing.plan)}catch(e){return message(e.message,true)}
+  const bid=editing.bid;editing.busy=true;const save=document.getElementById('fc1-save');save.disabled=true;
+  try{const row=await api.savePlan(bid,editing.plan);entries.set(bid,row);editing.busy=false;close();renderWorkouts();message('Prescrição guardada.')}
+  catch(e){editing.busy=false;message(e.message||'Não foi possível guardar.',true)}
+  finally{save.disabled=false}
+ }
+ function formatValues(v){return Object.entries(v||{}).filter(([k])=>Object.hasOwn(fields,k)).map(([k,x])=>'<span>'+esc(fields[k].label)+': <b>'+esc(x)+'</b></span>').join(' ')}
+ function setFields(e,v){
+  return e.fields.map(k=>{const f=fields[k],val=v[k]??'';return '<label>'+esc(f.label)+(f.optional?' · opc.':'')+(f.type==='select'?'<select class="form-input" data-fc1="'+k+'"><option value="">—</option>'+['Direito','Esquerdo','Ambos'].map(s=>'<option '+(s===val?'selected':'')+'>'+s+'</option>').join('')+'</select>':'<input class="form-input" data-fc1="'+k+'" type="'+f.type+'" '+(f.type==='number'?'inputmode="decimal" min="'+f.min+'" max="'+f.max+'" step="'+f.step+'"':'maxlength="'+f.max+'"')+' placeholder="—" value="'+esc(val)+'">')+'</label>'}).join('')
+ }
+ function boxId(bid,e,n){return 'fc1-'+bid+'-'+e.id+'-'+n}
+ function setRow(r,e,n,done,edit=false){
+  const l=saved(r,e,n),bid=r.block_id,tag=boxId(bid,e,n),args="'"+bid+"','"+e.id+"',"+n;
+  return '<div class="fc1-set '+(l?'fc1-saved':'')+'" id="'+tag+'"><div class="fc1-head"><strong>Série '+n+'</strong><span class="fc1-pill">'+(l?'✓ Guardada':'Por registar')+'</span></div>'+((l&&!edit)||done?'<div class="fc1-result">'+(l?formatValues(l.values):'Sem registo')+'</div>'+(!done?btn('Editar','FC1.editSet('+args+')'):''):'<div class="fc1-grid">'+setFields(e,l?.values||{})+'</div><div class="fc1-error" role="alert"></div><div class="fc1-actions">'+(edit?btn('Cancelar','FC1.cancelSet('+args+')'):'')+'<button type="button" class="btn btn-accent btn-sm" onclick="FC1.saveSet('+args+',this)">'+(edit?'Guardar alterações':'Guardar série')+'</button></div>')+'</div>';
+ }
+ function clientBlock(b,done){
+  const r=record(b.id);if(!FC1_RELEASE_ENABLED||!r.plan.length||!idOk(b.id))return '';done=done||!!r.locked_at;
+  return '<section class="fc1-panel"><div class="fc1-head"><strong>Registo individual</strong><span class="fc1-pill" id="fc1-progress-'+b.id+'">'+r.logs.length+'/'+r.plan.reduce((a,e)=>a+e.sets,0)+' séries</span></div>'+r.plan.map(e=>'<div class="fc1-ex"><strong>'+esc(e.name)+'</strong><p class="fc1-rx">'+e.sets+' séries · '+esc(e.target)+' · Descanso '+e.rest+'s</p>'+(e.note?'<p class="fc1-rx">'+esc(e.note)+'</p>':'')+Array.from({length:e.sets},(_,i)=>setRow(r,e,i+1,done)).join('')+'</div>').join('')+'</section>';
+ }
+ function findExercise(bid,eid){const r=record(bid);return {r,e:r.plan.find(x=>x.id===eid)}}
+ function editSet(bid,eid,n){const {r,e}=findExercise(bid,eid);if(e&&saved(r,e,n))document.getElementById(boxId(bid,e,n)).outerHTML=setRow(r,e,n,false,true)}
+ function cancelSet(bid,eid,n){const {r,e}=findExercise(bid,eid);if(e)document.getElementById(boxId(bid,e,n)).outerHTML=setRow(r,e,n,false)}
+ async function saveSet(bid,eid,n,button){
+  if(!FC1_RELEASE_ENABLED||mode!=='client'||loadError||button.disabled)return;const {r,e}=findExercise(bid,eid);if(!e||r.locked_at||!Number.isInteger(n)||n<1||n>e.sets)return;
+  const host=document.getElementById(boxId(bid,e,n));if(!host)return;const raw={};
+  for(const input of host.querySelectorAll('[data-fc1]'))raw[input.dataset.fc1]=input.value;
+  const error=host.querySelector('.fc1-error');
+  let values;try{values=validateValues(e,raw)}catch(ex){error.textContent=ex.message;return}
+  button.disabled=true;error.textContent='';
+  try{const l=await api.saveSet(access,bid,eid,n,values);const current=record(bid);current.logs=current.logs.filter(x=>x.exercise_id!==eid||x.set_no!==n);current.logs.push(l);entries.set(bid,current);host.outerHTML=setRow(current,e,n,false);const p=document.getElementById('fc1-progress-'+bid);if(p)p.textContent=current.logs.length+'/'+current.plan.reduce((a,x)=>a+x.sets,0)+' séries';message('Série guardada!')}
+  catch(ex){error.textContent=ex.message||'Não foi possível guardar. Tenta novamente.';button.disabled=false}
+ }
+ function incomplete(wid){if(!FC1_RELEASE_ENABLED)return 0;return [...entries.values()].filter(r=>r.workout_id===wid).reduce((a,r)=>a+Math.max(0,r.plan.reduce((s,e)=>s+e.sets,0)-r.logs.length),0)}
+ function rpcAdapter(){
+  async function rpc(name,args){const {data,error}=await sb.rpc(name,args);if(error)throw Error(error.message);return data}
+  return {get:(role,key)=>role==='pt'?rpc('fc1_pt_get',{}):rpc('fc1_client_get',{p_key:key.key,p_client:key.clientId}),savePlan:(b,p)=>rpc('fc1_pt_save_plan',{p_block:b,p_plan:p}),saveSet:(key,b,e,n,v)=>rpc('fc1_client_save_set',{p_key:key.key,p_client:key.clientId,p_block:b,p_exercise:e,p_set:n,p_values:v})};
+ }
+ function hasPlan(bid){return FC1_RELEASE_ENABLED&&record(bid).plan.length>0}
+ function workoutHasPlan(wid){return FC1_RELEASE_ENABLED&&[...entries.values()].some(r=>r.workout_id===wid&&r.plan.length>0)}
+ function lockedWorkout(wid){return FC1_RELEASE_ENABLED&&[...entries.values()].some(r=>r.workout_id===wid&&r.locked_at)}
+ function failed(){return loadError}
+ function credential(){return FC1_RELEASE_ENABLED&&mode==='client'&&access?.key&&!loadError?access:null}
+ return {hasPlan,workoutHasPlan,lockedWorkout,failed,credential,configure,load,ptBlock,clientBlock,open,close,add,remove,change,field,savePlan,editSet,cancelSet,saveSet,incomplete,rpcAdapter,validatePlan,validateValues};
+})();
+
+
+
+FC1.configure(FC1.rpcAdapter());
+function fc1ClientKey(){if(!FC1_RELEASE_ENABLED)return '';const k=new URLSearchParams(location.hash.slice(1)).get('fc1')||'';return /^[0-9a-f]{64}$/.test(k)?k:''}
+async function fc1IssueClientKey(button){
+ if(!FC1_RELEASE_ENABLED||!PT_USER)return;
+ const client=S.clients.find(c=>c.id===S.currentClientId);if(!client||!isActiveClient(client))return toast('Cliente indisponível.','err');
+ if(!confirm('Gerar novo acesso seguro? Se já existir um link seguro, deixa de funcionar. O link antigo mantém apenas o modo simples.'))return;
+ button.disabled=true;const original=button.textContent;button.textContent='A gerar...';
+ try{await ensureFreshSession();const {data,error}=await sb.rpc('fc1_pt_issue_key',{p_client:client.id});
+  if(error||typeof data!=='string'||!/^[a-f0-9]{64}$/.test(data))throw Error(error?.message||'Link indisponível.');
+  if(S.currentClientId!==client.id)return;
+  const u=new URL(location.pathname,location.origin);u.searchParams.set('t',client.access_token);u.hash='fc1='+data;
+  document.getElementById('shareLinkInput').value=u.toString();toast('Link seguro gerado. Partilha-o apenas com este cliente.');
+ }catch(e){toast(e.message,'err')}finally{button.disabled=false;button.textContent=original}
+}
+async function fc1CompletionRoute(workoutId,payload){
+ if(!FC1_RELEASE_ENABLED)return null;
+ const cred=FC1.credential();
+ if(fc1ClientKey()&&!cred)throw Error('O acesso seguro não foi validado. Pede um novo link ao PT.');
+ if(cred){
+  const {workout_id,...feedback}=payload;
+  const {data,error}=await sb.rpc('fc1_client_complete',{p_key:cred.key,p_client:cred.clientId,p_workout:workoutId,p_feedback:feedback});
+  if(error)throw Error(error.message||'Não foi possível concluir o treino.');
+  if(!data||typeof data.already_done!=='boolean')throw Error('Não foi possível confirmar a conclusão.');
+  return {error:data.already_done?{code:'23505',message:'duplicate completion'}:null,secure:true};
+ }
+ const {data,error}=await sb.rpc('fc1_legacy_completion_allowed',{p_workout:workoutId});
+ if(error||data!==true)throw Error(error?'Não foi possível validar o treino. Tenta novamente.':'Este treino tem registo individual. Pede ao PT o teu link seguro.');
+ return null;
 }
 
 </script>
