@@ -1565,6 +1565,10 @@ function matchBlockExercises(content,library){
         if(!normalizeSearchText(row.exercise.name).split(' ').includes(first))continue;
       }
       if(/\b(?:sem|skip|avoid|evita|nao (?:fazer|fazer o|fazer a)|em vez de)\s*$/.test(prefix))continue;
+      // Do not show a static pose as a different, compound movement.
+      const demoName=normalizeSearchText(row.exercise.name);
+      if(demoName==='downward dog'&&/^to (?:high )?plank\b/.test(suffix))continue;
+      if(demoName==='tuck l sit'&&/^(?:alternating )?leg extensions?\b/.test(suffix))continue;
       if(row.exercise.name==='Run'&&/^(?:the |a |o )?(?:timer|rel[oó]gio|app)\b/i.test(suffix))continue;
       found.push(row.exercise);
       // A clearly labelled note after a prescription must not add another demo.
@@ -3669,6 +3673,12 @@ const EXERCISE_ALIASES={
   'ring triceps extension':['ring tricep extension','ring tríceps extension'],
   'ring biceps curl to forehead':['ring curl bicep a testa','ring curl bíceps à testa'],
   'single arm ring biceps curl to temple':['ring single arm bicep a tempora','ring single arm bíceps à têmpora'],
+  'jump rope single under':['jump rope','single under','single unders'],
+  'cossack squat':['cossack squats'],
+  'dead bug':['dead bugs'],
+  'seated pike leg lift':['seated pike leg lifts'],
+  'broad jump':['broad jumps'],
+  'farmer s carry':['farmers carry','farmer carry'],
   'jump rope crossovers':['crossovers corda','crossovers (corda)'],
   'bar pullover':['pullover barra','pullover (barra)'],
   'weighted bar muscle up':['weighted muscle up barra','weighted muscle up (barra)'],
