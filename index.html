@@ -2,7 +2,7 @@
 <!-- v=20261105-v2.6.7-dashboard-direct-workout -->
 <html lang="pt">
 <head>
-<meta charset="UTF-8">
+<meta charset="UTF-8"><meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Francisco Pinto - Personal Trainer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1098,7 +1098,7 @@ input,select,textarea{font-family:var(--fb)}
     <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.6">O cliente abre este link no browser e vê os treinos marcados como "Enviado". Pode ver os vídeos e marcar como concluído - sem conta, sem registo.</p>
     <div class="form-group"><label class="form-label">Link de acesso</label>
       <div class="link-box"><input class="link-input" id="shareLinkInput" readonly><button class="copy-btn" onclick="copyLink()">Copiar</button></div>
-      <button id="fc1-issue-key" type="button" class="btn btn-ghost btn-sm" style="display:none;margin-top:8px" onclick="fc1IssueClientKey(this)">Gerar link seguro de registo individual</button>
+      <button id="fc1-issue-key" type="button" class="btn btn-ghost btn-sm" style="display:none;margin-top:8px" onclick="fc1IssueClientKey(this)">Gerar link seguro</button><button id="fc1-revoke-key" type="button" class="btn btn-ghost btn-sm" style="display:none;margin-top:8px" onclick="revokeSecureClientLink(this)">Revogar acesso</button><p id="fc1-link-status" class="fc1-rx" style="display:none" role="status"></p>
     </div>
     <div style="display:flex;gap:7px;margin-top:4px">
       <button class="btn btn-ghost" style="flex:1" onclick="openWhatsApp()"> WhatsApp</button>
@@ -1208,7 +1208,7 @@ async function callPTRpc(name,args={}){
    const raw=await response.text();
    let data=null;try{data=raw?JSON.parse(raw):null}catch{data=raw}
    if(response.status===401&&PT_USER&&attempt===0){await refreshPTSession(true);continue;}
-   if(!response.ok)return{data:null,error:{message:(data&&typeof data==='object'&&(data.message||data.hint||data.error))||'HTTP '+response.status}};
+   if(!response.ok)return{data:null,error:{code:data?.code||null,status:response.status,message:(data&&typeof data==='object'&&(data.message||data.hint||data.error))||'HTTP '+response.status}};
    return{data,error:null};
   }catch(e){return{data:null,error:{message:e.message||'Erro de ligação'}};}
  }
@@ -1440,7 +1440,7 @@ function calcIMC(){
 function safeContent(s){
   if(!s)return "";
   // Replace literal backslash-n with actual newline
-  return s.split("\\n").join("\n");
+  return escapeHtml(s.split("\\n").join("\n"));
 }
 
 function matchBlockExercises(content,library){
@@ -1650,7 +1650,7 @@ function renderBlockDemos(content,blockName){
 document.addEventListener('DOMContentLoaded',async()=>{
   const params=new URLSearchParams(location.search);
   const token=params.get('t');
-  if(token){setAnonHeaders();showClientView(token);return;}
+  if(token!==null||hasSecureFragment()) {setAnonHeaders();showClientView(currentClientToken());return;}
   const session=loadPTSession();
   if(!session){showLogin();return;}
   await initAdminApp();
@@ -2078,8 +2078,8 @@ function renderDashboard(){
     else if(wks.length>0)badge=`<span class="badge badge-prep"> ${wks.length} em prep.</span>`;
     return `<div class="client-card ${isActiveClient(c)?'':'inactive'}" style="flex-wrap:wrap;gap:10px">
       <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;cursor:pointer" onclick="selectClient('${c.id}')">
-        <div class="avatar ${avs[i%5]}">${ini}</div>
-        <div class="client-info"><div class="client-name">${c.name}</div><div class="client-meta">${c.level||'-'} · ${c.location||'-'} · ${c.frequency||'-'}</div><div class="client-meta" style="color:${c.last_seen_at?'var(--green)':'var(--muted)'}">Último acesso: ${formatLastSeen(c.last_seen_at)}</div></div>
+        <div class="avatar ${avs[i%5]}">${escapeHtml(ini)}</div>
+        <div class="client-info"><div class="client-name">${escapeHtml(c.name)}</div><div class="client-meta">${escapeHtml(c.level||'-')} · ${escapeHtml(c.location||'-')} · ${escapeHtml(c.frequency||'-')}</div><div class="client-meta" style="color:${c.last_seen_at?'var(--green)':'var(--muted)'}">Último acesso: ${formatLastSeen(c.last_seen_at)}</div></div>
       </div>
       <div class="client-actions" style="display:flex;flex-wrap:wrap;gap:5px;width:100%">
         ${isActiveClient(c)?'':'<span class="client-status inactive">Desativado</span>'}
@@ -2761,15 +2761,15 @@ function renderWorkouts(){
     return `<div class="workout-card ${statusClass}" id="wcard-${w.id}">
       <div class="wk-head" onclick="toggleWk(this)">
         <div style="flex:1;min-width:0">
-          <div class="wk-title">${w.title}</div>
-          <div class="wk-sub">${w.day||''} ${w.week?'· '+w.week:''} ${w.duration?'· '+w.duration+' min':''}</div>
+          <div class="wk-title">${escapeHtml(w.title)}</div>
+          <div class="wk-sub">${escapeHtml(w.day||'')} ${w.week?'· '+escapeHtml(w.week):''} ${w.duration?'· '+w.duration+' min':''}</div>
         </div>
         <div class="wk-meta">${statusLabel}<div class="chevron">&#8964;</div></div>
       </div>
       <div class="wk-body" id="wb-${w.id}">
         <div class="block-list">
           ${blks.map(b=>renderBlockPT(b,w.id)).join('')}
-          ${w.notes?`<div style="font-size:13px;color:var(--muted);line-height:1.6;padding:4px 2px"> ${w.notes}</div>`:''}
+          ${w.notes?`<div style="font-size:13px;color:var(--muted);line-height:1.6;padding:4px 2px"> ${escapeHtml(w.notes)}</div>`:''}
         </div>
         ${workoutFeedbackHtml(comp,false)}
         <div class="wk-footer">
@@ -2854,13 +2854,13 @@ function renderWorkouts(){
 }
 
 function renderBlockPT(b,workoutId){
-  const timerInfo=b.timer_type&&b.timer_type!=='none'?`<span class="timer-badge"> ${timerLabel(b)}</span>`:'';
-  const vidBtn=b.video_url?'<button class="block-video-btn" type="button" onclick="playUrl(\''+jsStr(b.video_url)+'\',\''+jsStr(b.name)+'\',\'\',null,\'auto\',event);return false">&gt; Demonstração</button>':'';
+  const timerInfo=b.timer_type&&b.timer_type!=='none'?`<span class="timer-badge"> ${escapeHtml(timerLabel(b))}</span>`:'';
+  const vidBtn=b.video_url?'<button class="block-video-btn" type="button" onclick="playUrl(\''+escapeHtml(jsStr(b.video_url))+'\',\''+escapeHtml(jsStr(b.name))+'\',\'\',null,\'auto\',event);return false">&gt; Demonstração</button>':'';
   const score=b.has_score?latestClientScore(S.scores||[],b.id,workoutId):null;
   return `<div class="block-item">
     <div class="block-header">
-      <div class="block-name">${b.name}</div>
-      ${b.duration?`<span class="block-duration">${b.duration}</span>`:''}
+      <div class="block-name">${escapeHtml(b.name)}</div>
+      ${b.duration?`<span class="block-duration">${escapeHtml(b.duration)}</span>`:''}
       ${timerInfo}
       ${b.has_score?`<span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;background:rgba(200,245,74,0.1);color:var(--accent);border:1px solid rgba(200,245,74,0.2)">Score</span>`:''}
       ${vidBtn}
@@ -2869,7 +2869,7 @@ function renderBlockPT(b,workoutId){
     <div class="block-content">${safeContent(b.content)}</div>
     ${renderBlockDemos(b.content,b.name)}
     ${FC1.ptBlock(b)}
-    ${b.has_score&&b.score_label?`<div style="font-size:11px;color:var(--muted);padding:4px 14px 8px;font-style:italic"> ${b.score_label}</div>`:''}
+    ${b.has_score&&b.score_label?`<div style="font-size:11px;color:var(--muted);padding:4px 14px 8px;font-style:italic"> ${escapeHtml(b.score_label)}</div>`:''}
     ${score?`<div style="margin:0 14px 12px;padding:9px 11px;border-radius:8px;background:rgba(200,245,74,0.08);border:1px solid rgba(200,245,74,0.18);display:flex;align-items:center;justify-content:space-between;gap:10px"><span style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px">Score registado</span><strong style="font-size:15px;color:var(--accent)">${escapeProgressText(score.value)}</strong></div>`:''}
   </div>`;
 }
@@ -3424,7 +3424,7 @@ async function applyWorkoutTemplate(id){
 function clientOptionsHtml(excludeClientId=''){
   return S.clients
     .filter(c=>c.id!==excludeClientId&&isActiveClient(c))
-    .map(c=>`<option value="${c.id}">${c.name}</option>`)
+    .map(c=>`<option value="${c.id}">${escapeHtml(c.name)}</option>`)
     .join('');
 }
 
@@ -3496,7 +3496,7 @@ function openCopyBlock(blockId){
   if(!b){toast('Bloco não encontrado','err');return;}
   const sourceWorkout=S.workouts.find(w=>w.id===b.workout_id);
   const sel=document.getElementById('copyBlockClient');
-  sel.innerHTML=S.clients.filter(isActiveClient).map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  sel.innerHTML=S.clients.filter(isActiveClient).map(c=>`<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
   if(sourceWorkout&&sourceWorkout.client_id)sel.value=sourceWorkout.client_id;
   document.getElementById('copyBlockId').value=blockId;
   document.getElementById('copyBlockSource').value=(sourceWorkout?sourceWorkout.title+' · ':'')+(b.name||'Bloco');
@@ -3510,7 +3510,7 @@ function populateCopyBlockWorkouts(){
   const srcBlock=S.blocks.find(b=>b.id===srcBlockId);
   const sel=document.getElementById('copyBlockWorkout');
   const workouts=S.workouts.filter(w=>w.client_id===clientId).sort((a,b)=>(a.title||'').localeCompare(b.title||''));
-  sel.innerHTML='<option value="__new__">+ Criar novo treino</option>'+workouts.map(w=>`<option value="${w.id}">${w.title}${w.status?' · '+w.status:''}</option>`).join('');
+  sel.innerHTML='<option value="__new__">+ Criar novo treino</option>'+workouts.map(w=>`<option value="${w.id}">${escapeHtml(w.title)}${w.status?' · '+w.status:''}</option>`).join('');
   const sourceWorkout=srcBlock?S.workouts.find(w=>w.id===srcBlock.workout_id):null;
   if(sourceWorkout&&sourceWorkout.client_id===clientId)sel.value=sourceWorkout.id;
   toggleCopyBlockNewTitle();
@@ -4121,13 +4121,16 @@ function shareClient(id){S.currentClientId=id;openShareModal();}
 function openShareModal(){
   const c=S.clients.find(x=>x.id===S.currentClientId);if(!c)return;
   document.getElementById('shareTitle').textContent='Link · '+c.name;
-  document.getElementById('shareLinkInput').value=location.origin+location.pathname+'?t='+c.access_token;
-  document.getElementById('fc1-issue-key').style.display=FC1_RELEASE_ENABLED?'inline-flex':'none';
+  document.getElementById('shareLinkInput').value=FC1_LINKS_ENABLED?'':location.origin+location.pathname+'?t='+c.access_token;
+  document.getElementById('fc1-issue-key').style.display=FC1_LINKS_ENABLED?'inline-flex':'none';
+  document.getElementById('fc1-revoke-key').style.display=FC1_LINKS_ENABLED?'inline-flex':'none';
+  document.getElementById('fc1-link-status').style.display=FC1_LINKS_ENABLED?'block':'none';
+  if(FC1_LINKS_ENABLED)refreshSecureLinkStatus(c.id);
   openModal('modalShare');
 }
-function copyLink(){navigator.clipboard.writeText(document.getElementById('shareLinkInput').value);toast('Link copiado!');}
-function openWhatsApp(){const url=document.getElementById('shareLinkInput').value;const c=S.clients.find(x=>x.id===S.currentClientId);window.open('https://wa.me/?text='+encodeURIComponent('Olá '+(c?.name?.split(' ')[0]||'')+'! Aqui estão os teus treinos: '+url));}
-function openEmail(){const url=document.getElementById('shareLinkInput').value;const c=S.clients.find(x=>x.id===S.currentClientId);window.open('mailto:?subject='+encodeURIComponent('Os teus treinos CaliPT')+'&body='+encodeURIComponent('Olá '+(c?.name?.split(' ')[0]||'')+'!\n\nOs teus treinos estão aqui:\n'+url));}
+async function copyLink(){const value=document.getElementById('shareLinkInput').value;if(!value)return toast('Gera primeiro o link seguro.','err');try{await navigator.clipboard.writeText(value);toast('Link copiado!')}catch{toast('Seleciona e copia o link manualmente.','err')}}
+function openWhatsApp(){const url=document.getElementById('shareLinkInput').value;if(!url)return toast('Gera primeiro o link seguro.','err');const c=S.clients.find(x=>x.id===S.currentClientId);window.open('https://wa.me/?text='+encodeURIComponent('Olá '+(c?.name?.split(' ')[0]||'')+'! Aqui estão os teus treinos: '+url));}
+function openEmail(){const url=document.getElementById('shareLinkInput').value;if(!url)return toast('Gera primeiro o link seguro.','err');const c=S.clients.find(x=>x.id===S.currentClientId);window.open('mailto:?subject='+encodeURIComponent('Os teus treinos CaliPT')+'&body='+encodeURIComponent('Olá '+(c?.name?.split(' ')[0]||'')+'!\n\nOs teus treinos estão aqui:\n'+url));}
 
 // ==========================================
 //  CLIENT PUBLIC VIEW
@@ -4240,29 +4243,32 @@ async function showClientView(token){
   const content=document.getElementById('clientViewContent');
   content.innerHTML=`<div class="loading"><div class="spinner"></div><span>A carregar os teus treinos...</span></div>`;
 
-  const{data:clients}=await sb.from('clients').select('*').eq('access_token',token);
-  if(!clients||!clients.length){content.innerHTML=`<div class="empty"><div class="empty-icon"></div><div>Link inválido. Pede um novo link ao teu PT.</div></div>`;return;}
-  const client=clients[0];
-  if(!isActiveClient(client)){
-    content.innerHTML=`<div class="empty"><div class="empty-icon">⏸</div><div>O teu acesso está temporariamente desativado.<br><span style="font-size:12px;color:var(--muted)">Fala com o teu PT para reativar o acompanhamento.</span></div></div>`;
-    return;
+  let client,workouts,blocks,videos,exerciseLibrary,completions=[],clientScores=[];
+  if(secureClientRoute()){
+    if(!fc1ClientKey())return secureClientFailure('Link inválido. Pede um novo link ao teu PT.');
+    const {data:bundle,error}=await sb.rpc('fc1_client_bundle',{p_key:fc1ClientKey()});
+    if(error||!bundle?.client)return secureClientFailure(error?.code==='42501'?'Acesso indisponível. Pede um novo link ao teu PT.':'Não foi possível carregar os treinos. Atualiza a página e tenta novamente.');
+    ({client,workouts,blocks,videos,exercise_library:exerciseLibrary,completions,scores:clientScores}=bundle);
+    if(![workouts,blocks,videos,exerciseLibrary,completions,clientScores].every(Array.isArray))return secureClientFailure('Resposta indisponível. Atualiza a página.');
+  }else{
+    if(!FC1_LEGACY_ALLOWED||hasSecureFragment())return secureClientFailure('Este link já não está disponível. Pede ao teu PT o novo link seguro.');
+    const{data:clients}=await sb.from('clients').select('*').eq('access_token',token);
+    if(!clients||!clients.length){content.innerHTML='<div class="empty">Link inválido. Pede um novo link ao teu PT.</div>';return;}
+    client=clients[0];
+    if(!isActiveClient(client)){content.innerHTML='<div class="empty">O teu acesso está temporariamente desativado. Fala com o teu PT.</div>';return;}
+    touchClientAccess(token);
+    const rows=await Promise.all([
+      sb.from('workouts').select('*').eq('client_id',client.id).order('created_at'),
+      sb.from('blocks').select('*').order('sort_order'),
+      sb.from('videos').select('*'),
+      sb.from('exercise_library').select('*').eq('is_active',true),
+      sb.from('scores').select('*').eq('client_id',client.id).order('recorded_at',{ascending:true})
+    ]);
+    [workouts,blocks,videos,exerciseLibrary,clientScores]=rows.map(x=>x.data||[]);
+    const wIds=workouts.filter(w=>w.status==='sent'||w.status==='done').map(w=>w.id);
+    if(wIds.length){const{data:comp}=await sb.from('completions').select('*').in('workout_id',wIds);completions=comp||[];}
   }
-  // Regista a última entrada do cliente. A política SQL permite apenas atualizar o próprio registo por token.
-  touchClientAccess(token);
-
-  const[{data:workouts},{data:blocks},{data:videos},{data:exerciseLibrary}]=await Promise.all([
-    sb.from('workouts').select('*').eq('client_id',client.id).order('created_at'),
-    sb.from('blocks').select('*').order('sort_order'),
-    sb.from('videos').select('*'),
-    sb.from('exercise_library').select('*').eq('is_active',true),
-  ]);
-
-  // Only show sent or done workouts
   const visibleWks=(workouts||[]).filter(w=>w.status==='sent'||w.status==='done');
-
-  const wIds=visibleWks.map(w=>w.id);
-  let completions=[];
-  if(wIds.length){const{data:comp}=await sb.from('completions').select('*').in('workout_id',wIds);completions=comp||[];}
   // Sort: uncompleted first (oldest first), completed last
   visibleWks.sort((a,b)=>{
     const aDone=completions.some(c=>c.workout_id===a.id)?1:0;
@@ -4274,9 +4280,7 @@ async function showClientView(token){
     return new Date(cb?cb.completed_at:0)-new Date(ca?ca.completed_at:0);
   });
 
-  let clientScores=[];
-  const{data:sc}=await sb.from('scores').select('*').eq('client_id',client.id).order('recorded_at',{ascending:true});
-  clientScores=sc||[];
+
   if(FC1_RELEASE_ENABLED)await FC1.load('client',{key:fc1ClientKey(),clientId:client.id});
   // Keep the public client state complete: progression/history needs the workout
   // metadata to match each historical score to the correct test (Run, Jump rope, etc.).
@@ -4297,8 +4301,8 @@ async function showClientView(token){
   content.innerHTML=`
     <div class="cv-header">
       <div style="display:flex;align-items:center;gap:14px">
-        <div class="avatar av1" style="width:52px;height:52px;font-size:17px">${ini}</div>
-        <div><div class="cv-greeting">Olá, ${client.name.split(' ')[0]}! </div><div class="cv-sub">${client.level||''} · ${client.location||''} · ${client.frequency||''}</div></div>
+        <div class="avatar av1" style="width:52px;height:52px;font-size:17px">${escapeHtml(ini)}</div>
+        <div><div class="cv-greeting">Olá, ${escapeHtml(client.name.split(' ')[0])}! </div><div class="cv-sub">${escapeHtml(client.level||'')} · ${escapeHtml(client.location||'')} · ${escapeHtml(client.frequency||'')}</div></div>
       </div>
       <div style="margin-top:14px">
         <div class="prog-label"><span>Progresso</span><span id="cvProgLabel">${done}/${total} treinos concluídos</span></div>
@@ -4307,7 +4311,7 @@ async function showClientView(token){
     </div>
     ${newClientWorkouts.length?`<section class="cv-news" id="cv-news" aria-label="Treinos novos">
       <div class="cv-news-head"><div class="cv-news-title">Tens treinos novos</div><span class="cv-news-count">${newClientWorkouts.length}</span><button class="cv-news-clear" type="button" onclick="markAllClientWorkoutsSeen()">Marcar tudo como visto</button></div>
-      <div class="cv-news-list">${newClientWorkouts.map(w=>`<button class="cv-news-item" id="news-item-${w.id}" type="button" onclick="markClientWorkoutSeen('${w.id}',true)"><span class="cv-new-badge">NOVO</span><span class="cv-news-item-title">${w.title}</span><span class="cv-news-item-date">${new Date(w.created_at).toLocaleDateString('pt-PT')}</span></button>`).join('')}</div>
+      <div class="cv-news-list">${newClientWorkouts.map(w=>`<button class="cv-news-item" id="news-item-${w.id}" type="button" onclick="markClientWorkoutSeen('${w.id}',true)"><span class="cv-new-badge">NOVO</span><span class="cv-news-item-title">${escapeHtml(w.title)}</span><span class="cv-news-item-date">${new Date(w.created_at).toLocaleDateString('pt-PT')}</span></button>`).join('')}</div>
     </section>`:''}
     <div class="cv-view-tabs" role="tablist" aria-label="Área do cliente">
       <button class="cv-view-tab active" id="cv-tab-workouts" type="button" role="tab" aria-selected="true" onclick="showClientArea('workouts')">Os meus treinos</button>
@@ -4327,8 +4331,8 @@ async function showClientView(token){
         return `<div class="cwc ${isNew?'is-new':''}" id="cwc-${w.id}">
         <div class="cwc-head" onclick="markClientWorkoutSeen('${w.id}',false);toggleCwc(this)" style="cursor:pointer">
           <div style="flex:1">
-            <div class="cwc-day">${w.day||''} ${w.week?'· '+w.week:''}</div>
-            <div class="cwc-title">${w.title} ${isNew?`<span class="cv-new-badge" id="new-badge-${w.id}">NOVO</span>`:''}</div>
+            <div class="cwc-day">${escapeHtml(w.day||'')} ${w.week?'· '+escapeHtml(w.week):''}</div>
+            <div class="cwc-title">${escapeHtml(w.title)} ${isNew?`<span class="cv-new-badge" id="new-badge-${w.id}">NOVO</span>`:''}</div>
           </div>
           <div style="display:flex;align-items:center;gap:8px">
             <div style="text-align:right">
@@ -4340,14 +4344,14 @@ async function showClientView(token){
         </div>
         <div class="cv-blocks" style="display:none">
           ${blks.map(b=>renderClientBlock(b,videos||[],isDone)).join('')}
-          ${w.notes?`<div style="font-size:12px;color:var(--muted);line-height:1.6;padding:4px 2px"> ${w.notes}</div>`:''}
+          ${w.notes?`<div style="font-size:12px;color:var(--muted);line-height:1.6;padding:4px 2px"> ${escapeHtml(w.notes)}</div>`:''}
         </div>
         <button class="complete-btn ${isDone?'done':''}" id="cbtn-${w.id}" onclick="clientComplete('${w.id}')" ${isDone?'disabled':''}>
           ${isDone?'✓ Treino concluido':'Marcar como concluido'}
         </button>
         ${isDone?workoutFeedbackHtml(completions.find(c=>c.workout_id===w.id),true):''}
-        ${isDone?`<button onclick="notifyPT('${client.name}','${w.title}')" style="width:100%;padding:11px;background:rgba(37,211,102,0.1);border:none;border-top:1px solid rgba(37,211,102,0.2);color:#25d366;font-family:var(--fh);font-size:13px;font-weight:700;cursor:pointer"> Avisar PT via WhatsApp</button>`:''}
-        ${scoreBlocks.length?`<div style='border-top:1px solid var(--border);background:rgba(200,245,74,0.03);padding:12px 16px'><div style='font-size:11px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px'>Score / Recorde</div>${scoreBlocks.map(b=>{const ex=latestClientScore(clientScores,b.id,w.id);const ctx=scoreContextForBlock(clientScores,b,w.id);return '<div style=margin-bottom:10px><div style=font-size:12px;font-weight:600;color:var(--text);margin-bottom:5px>'+b.name+' — '+(b.score_label||'Score')+'</div>'+ctx+(ex?'<div style=display:flex;align-items:center;gap:8px><div style=flex:1;background:var(--s3);border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:13px;color:var(--accent)>'+ex.value+'</div><button onclick=editScore("'+b.id+'","'+w.id+'","'+ex.id+'","'+client.id+'") style=background:var(--s3);border:1px solid var(--border);border-radius:7px;padding:6px 10px;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer>Editar</button></div>':'<div style=display:flex;gap:8px><input id=score-input-'+b.id+' class=form-input placeholder=Escreve o teu score... style=font-size:13px;padding:8px 12px;flex:1><button onclick=submitScore("'+b.id+'","'+w.id+'","'+client.id+'") style=background:var(--accent);color:#0f0f0f;border:none;border-radius:8px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer>Guardar</button></div>')+'</div>';}).join('')}</div>`:''}
+        ${isDone?`<button onclick="${escapeHtml('notifyPT('+JSON.stringify(client.name)+','+JSON.stringify(w.title)+')')}" style="width:100%;padding:11px;background:rgba(37,211,102,0.1);border:none;border-top:1px solid rgba(37,211,102,0.2);color:#25d366;font-family:var(--fh);font-size:13px;font-weight:700;cursor:pointer"> Avisar PT via WhatsApp</button>`:''}
+        ${scoreBlocks.length?`<div style='border-top:1px solid var(--border);background:rgba(200,245,74,0.03);padding:12px 16px'><div style='font-size:11px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px'>Score / Recorde</div>${scoreBlocks.map(b=>{const ex=latestClientScore(clientScores,b.id,w.id);const ctx=scoreContextForBlock(clientScores,b,w.id);return '<div style=margin-bottom:10px><div style=font-size:12px;font-weight:600;color:var(--text);margin-bottom:5px>'+escapeHtml(b.name)+' — '+escapeHtml(b.score_label||'Score')+'</div>'+ctx+(ex?'<div style=display:flex;align-items:center;gap:8px><div style=flex:1;background:var(--s3);border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:13px;color:var(--accent)>'+escapeHtml(ex.value)+'</div><button onclick=editScore("'+b.id+'","'+w.id+'","'+ex.id+'","'+client.id+'") style=background:var(--s3);border:1px solid var(--border);border-radius:7px;padding:6px 10px;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer>Editar</button></div>':'<div style=display:flex;gap:8px><input id=score-input-'+b.id+' class=form-input placeholder=Escreve o teu score... style=font-size:13px;padding:8px 12px;flex:1><button onclick=submitScore("'+b.id+'","'+w.id+'","'+client.id+'") style=background:var(--accent);color:#0f0f0f;border:none;border-radius:8px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer>Guardar</button></div>')+'</div>';}).join('')}</div>`:''}
       </div>`;
       }
 
@@ -4413,7 +4417,7 @@ async function showClientView(token){
 
   // Silent sync every 60 seconds - only updates completion states without re-rendering
   if(window._cvRefreshTimer) clearInterval(window._cvRefreshTimer);
-  window._cvRefreshToken=token;
+  window._cvRefreshToken=secureClientRoute()?true:token;
   window._cvClientId=client.id;
   window._cvRefreshTimer=setInterval(()=>silentSync(),15000);
 }
@@ -4500,10 +4504,17 @@ function selectClientProgressSeries(index){
 async function silentSync(){
   if(!window._cvRefreshToken||!window._cvClientId)return;
   // Fetch latest completions and visible workouts silently
-  const[{data:workouts},{data:allComps}]=await Promise.all([
-    sb.from('workouts').select('id,status').eq('client_id',window._cvClientId),
-    sb.from('completions').select('workout_id'),
-  ]);
+  let workouts,allComps;
+  if(secureClientRoute()){
+    const {data,error}=await sb.rpc('fc1_client_poll',{p_key:fc1ClientKey()});
+    if(error){if(error.code==='42501'||error.status===401||error.status===403)secureClientFailure('Acesso indisponível. Pede ao teu PT um novo link.');return;}
+    if(!data||data.client_id!==window._cvClientId)return secureClientFailure('Acesso indisponível.');
+    ({workouts,completions:allComps}=data);
+  }else{
+    if(!FC1_LEGACY_ALLOWED||hasSecureFragment())return secureClientFailure('Pede um novo link seguro ao PT.');
+    const rows=await Promise.all([sb.from('workouts').select('id,status').eq('client_id',window._cvClientId),sb.from('completions').select('workout_id')]);
+    [workouts,allComps]=rows.map(x=>x.data);
+  }
   if(!workouts)return;
   const workoutIds=new Set((workouts||[]).map(w=>w.id));
   const comps=(allComps||[]).filter(c=>workoutIds.has(c.workout_id));
@@ -4518,7 +4529,7 @@ async function silentSync(){
       return card?card.id:'';
     }).filter(Boolean);
     const runningTimers=Object.keys(timers).filter(k=>timers[k]&&timers[k].running);
-    await showClientView(window._cvRefreshToken);
+    await showClientView(currentClientToken());
     // Restore open cards
     openCards.forEach(cardId=>{
       const card=document.getElementById(cardId);
@@ -4549,12 +4560,12 @@ async function silentSync(){
 function renderClientBlock(b,videos,done=false){
   _blockRegistry[b.id]=b;
   const hasTimer=b.timer_type&&b.timer_type!=='none';
-  const timerBadge=hasTimer?`<span class="timer-badge"> ${timerLabel(b)}</span>`:'';
-  const vidBtn=b.video_url?'<button class="block-video-btn" type="button" onclick="playUrl(\''+jsStr(b.video_url)+'\',\''+jsStr(b.name)+'\',\'\',null,\'auto\',event);return false">&gt; Demonstração</button>':'';
+  const timerBadge=hasTimer?`<span class="timer-badge"> ${escapeHtml(timerLabel(b))}</span>`:'';
+  const vidBtn=b.video_url?'<button class="block-video-btn" type="button" onclick="playUrl(\''+escapeHtml(jsStr(b.video_url))+'\',\''+escapeHtml(jsStr(b.name))+'\',\'\',null,\'auto\',event);return false">&gt; Demonstração</button>':'';
   return `<div class="cv-block">
     <div class="cv-block-head">
-      <div class="cv-block-name">${b.name}</div>
-      ${b.duration?`<span class="cv-block-dur">${b.duration}</span>`:''}
+      <div class="cv-block-name">${escapeHtml(b.name)}</div>
+      ${b.duration?`<span class="cv-block-dur">${escapeHtml(b.duration)}</span>`:''}
       ${timerBadge}
       ${vidBtn}
     </div>
@@ -4831,7 +4842,7 @@ async function showScores(){
         <div style="font-size:12px;font-weight:600;color:var(--text)">${label}</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">${date}</div>
       </div>
-      <div style="font-size:15px;font-weight:700;color:var(--accent)">${s.value}</div>
+      <div style="font-size:15px;font-weight:700;color:var(--accent)">${escapeHtml(s.value)}</div>
       <button onclick="ptEditScore('${s.id}')" style="background:var(--s3);border:1px solid var(--border);border-radius:7px;padding:5px 10px;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer">Editar</button>
       <button onclick="ptDeleteScore('${s.id}')" style="background:rgba(245,74,74,0.1);border:1px solid rgba(245,74,74,0.2);border-radius:7px;padding:5px 10px;font-size:11px;font-weight:600;color:var(--red);cursor:pointer">X</button>
     </div>`;
@@ -4846,7 +4857,7 @@ async function showScores(){
   html+=Object.entries(byWorkout).map(([wId,wScores])=>{
     const w=S.workouts.find(x=>x.id===wId);
     return `<div style="margin-bottom:16px">
-      <div style="font-family:var(--fh);font-size:13px;font-weight:700;color:var(--accent);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.5px">${w?w.title:'Treino'}</div>
+      <div style="font-family:var(--fh);font-size:13px;font-weight:700;color:var(--accent);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.5px">${escapeHtml(w?w.title:'Treino')}</div>
       ${wScores.map(s=>{const blk=S.blocks.find(b=>b.id===s.block_id);return scoreRow(s,blk?blk.name+' - '+(blk.score_label||'Score'):'Score');}).join('')}
     </div>`;
   }).join('');
@@ -4879,17 +4890,12 @@ function notifyPTWhatsApp(clientName, workoutTitle){
 async function submitScore(blockId, workoutId, clientId){
   const input = document.getElementById('score-input-'+blockId);
   if(!input || !input.value.trim()){toast('Escreve o teu score primeiro','err');return;}
-  const{error}=await sb.from('scores').insert({
-    client_id:clientId,
-    workout_id:workoutId,
-    block_id:blockId,
-    value:input.value.trim()
-  });
+  const{error}=await saveClientScore(clientId,workoutId,blockId,input.value.trim());
   if(error){toast('Erro ao guardar score','err');return;}
   toast('Score guardado!');
   // Refresh client view
   const params=new URLSearchParams(location.search);
-  showClientView(params.get('t'));
+  showClientView(currentClientToken());
 }
 
 
@@ -4928,16 +4934,11 @@ async function editScore(blockId, workoutId, scoreId, clientId){
   if(!newVal||!newVal.trim())return;
   // Cliente publico nao tem permissao UPDATE. Para manter seguranca e historico,
   // uma edicao cria um novo registo; a app mostra sempre o mais recente.
-  const{error}=await sb.from('scores').insert({
-    client_id:clientId,
-    workout_id:workoutId,
-    block_id:blockId,
-    value:newVal.trim()
-  });
+  const{error}=await saveClientScore(clientId,workoutId,blockId,newVal.trim());
   if(error){toast('Erro ao actualizar','err');return;}
   toast('Score actualizado!');
   const params=new URLSearchParams(location.search);
-  showClientView(params.get('t'));
+  showClientView(currentClientToken());
 }
 
 function notifyPT(clientName, workoutTitle){
@@ -5033,7 +5034,7 @@ async function confirmClientComplete(){
       toast('Este treino já estava concluído.');
       closeWorkoutFeedback();
       const params=new URLSearchParams(location.search);
-      await showClientView(params.get('t'));
+      await showClientView(currentClientToken());
       return;
     }
     if(!routed?.secure){try{await sb.from('workouts').update({status:'done'}).eq('id',wId);}catch(_){}}
@@ -5056,7 +5057,7 @@ async function confirmClientComplete(){
     const label=document.getElementById('cvProgLabel');if(label)label.textContent=window._cvDone+'/'+window._cvTotal+' treinos concluídos';
     toast(_feedbackDiscomfort==='pain'?'Treino concluído. O teu PT verá o alerta de desconforto.':_feedbackDiscomfort==='movement'?'Treino concluído. O teu PT verá a dificuldade reportada.':'Excelente! Treino concluído ✓');
     const params=new URLSearchParams(location.search);
-    await showClientView(params.get('t'));
+    await showClientView(currentClientToken());
   }catch(e){
     console.error('Erro ao concluir treino:',e);
     delete btn.dataset.saving;btn.disabled=false;btn.textContent='Marcar como concluído';
@@ -5132,6 +5133,9 @@ async function rejectPendingIntake(id){
 // Release candidate. Keep false until migration, permissions audit, and explicit release approval.
 // Do not use any existing legacy access token as the new authorization secret.
 const FC1_RELEASE_ENABLED=false;
+// Rollout guard: enable links first for staged testing; disable legacy only at approved cutover.
+const FC1_LINKS_ENABLED=false;
+const FC1_LEGACY_ALLOWED=true;
 const FC1=(()=>{
  const fields={
  reps:{label:'Repetições',type:'number',min:0,max:10000,step:1},
@@ -5260,20 +5264,59 @@ const FC1=(()=>{
 
 
 FC1.configure(FC1.rpcAdapter());
-function fc1ClientKey(){if(!FC1_RELEASE_ENABLED)return '';const k=new URLSearchParams(location.hash.slice(1)).get('fc1')||'';return /^[0-9a-f]{64}$/.test(k)?k:''}
+function hasSecureFragment(){return new URLSearchParams(location.hash.slice(1)).has('fc1')}
+function secureClientRoute(){return FC1_LINKS_ENABLED&&hasSecureFragment()}
+function fc1ClientKey(){if(!secureClientRoute())return '';const k=new URLSearchParams(location.hash.slice(1)).get('fc1')||'';return /^[0-9a-f]{64}$/.test(k)?k:''}
+function currentClientToken(){return secureClientRoute()?fc1ClientKey():new URLSearchParams(location.search).get('t')}
+function secureClientFailure(msg){
+ if(window._cvRefreshTimer)clearInterval(window._cvRefreshTimer);
+ window._cvRefreshToken=null;window._cvClientId=null;window._cvVisibleIds=[];window._cvProgressSeries=[];window._annualRecap=null;
+ document.getElementById('annualRecap')?.close();document.querySelectorAll('.modal-bg.open').forEach(el=>el.classList.remove('open'));
+ S.workouts=[];S.blocks=[];S.scores=[];S.completions=[];S.videos=[];S.exerciseLibrary=[];
+ const content=document.getElementById('clientViewContent');if(content){content.innerHTML='';const box=document.createElement('div');box.className='empty';box.textContent=msg;content.appendChild(box);}
+}
+window.addEventListener('hashchange',()=>{if(hasSecureFragment()||window._cvClientId)location.reload()});
+async function saveClientScore(clientId,workoutId,blockId,value){
+ if(secureClientRoute()){
+  if(!fc1ClientKey()||clientId!==window._cvClientId)return {error:{message:'Acesso inválido.'}};
+  return sb.rpc('fc1_client_save_score',{p_key:fc1ClientKey(),p_workout:workoutId,p_block:blockId,p_value:value});
+ }
+ if(!FC1_LEGACY_ALLOWED||hasSecureFragment())return {error:{message:'Pede um novo link ao PT.'}};
+ return sb.from('scores').insert({client_id:clientId,workout_id:workoutId,block_id:blockId,value});
+}
+async function refreshSecureLinkStatus(clientId){
+ const label=document.getElementById('fc1-link-status');if(!FC1_LINKS_ENABLED||!label)return;
+ label.textContent='A verificar o acesso…';
+ const {data,error}=await sb.rpc('fc1_pt_link_status',{});
+ if(S.currentClientId!==clientId)return;
+ const row=Array.isArray(data)?data.find(x=>x.client_id===clientId):null;
+ label.textContent=error?'Não foi possível verificar o acesso.':!row?.issued_at?'Ainda sem link seguro.':row.revoked_at?'Link seguro revogado.':row.is_active?'Link seguro emitido (a chave não é recuperável).':'Cliente desativado.';
+}
+async function revokeSecureClientLink(button){
+ if(!FC1_LINKS_ENABLED||!PT_USER)return;
+ const client=S.clients.find(c=>c.id===S.currentClientId);if(!client||!confirm('Revogar o acesso seguro deste cliente? O histórico será mantido.'))return;
+ button.disabled=true;try{await ensureFreshSession();const {error}=await sb.rpc('fc1_pt_revoke_key',{p_client:client.id});if(error)throw Error(error.message);if(S.currentClientId===client.id){document.getElementById('shareLinkInput').value='';await refreshSecureLinkStatus(client.id);}toast('Link revogado.');}catch(e){toast(e.message,'err')}finally{button.disabled=false}
+}
 async function fc1IssueClientKey(button){
- if(!FC1_RELEASE_ENABLED||!PT_USER)return;
+ if(!FC1_LINKS_ENABLED||!PT_USER)return;
  const client=S.clients.find(c=>c.id===S.currentClientId);if(!client||!isActiveClient(client))return toast('Cliente indisponível.','err');
- if(!confirm('Gerar novo acesso seguro? Se já existir um link seguro, deixa de funcionar. O link antigo mantém apenas o modo simples.'))return;
+ if(!confirm('Gerar novo link seguro? Se já existir um link seguro, deixa de funcionar. Partilha o novo link apenas com este cliente.'))return;
  button.disabled=true;const original=button.textContent;button.textContent='A gerar...';
  try{await ensureFreshSession();const {data,error}=await sb.rpc('fc1_pt_issue_key',{p_client:client.id});
   if(error||typeof data!=='string'||!/^[a-f0-9]{64}$/.test(data))throw Error(error?.message||'Link indisponível.');
   if(S.currentClientId!==client.id)return;
-  const u=new URL(location.pathname,location.origin);u.searchParams.set('t',client.access_token);u.hash='fc1='+data;
-  document.getElementById('shareLinkInput').value=u.toString();toast('Link seguro gerado. Partilha-o apenas com este cliente.');
+  const u=new URL(location.pathname,location.origin);u.hash='fc1='+data;
+  document.getElementById('shareLinkInput').value=u.toString();await refreshSecureLinkStatus(client.id);toast('Link seguro gerado. Partilha-o apenas com este cliente.');
  }catch(e){toast(e.message,'err')}finally{button.disabled=false;button.textContent=original}
 }
 async function fc1CompletionRoute(workoutId,payload){
+ if(secureClientRoute()){
+  const key=fc1ClientKey(),clientId=window._cvClientId;if(!key||!clientId)throw Error('Acesso inválido. Pede um novo link ao PT.');
+  const {workout_id,...feedback}=payload;const {data,error}=await sb.rpc('fc1_client_complete',{p_key:key,p_client:clientId,p_workout:workoutId,p_feedback:feedback});
+  if(error)throw Error(error.message);if(!data||typeof data.already_done!=='boolean')throw Error('Conclusão não confirmada.');
+  return {secure:true,error:data.already_done?{code:'23505',message:'duplicate completion'}:null};
+ }
+ if(!FC1_LEGACY_ALLOWED||hasSecureFragment())throw Error('Pede um novo link seguro ao PT.');
  if(!FC1_RELEASE_ENABLED)return null;
  const cred=FC1.credential();
  if(fc1ClientKey()&&!cred)throw Error('O acesso seguro não foi validado. Pede um novo link ao PT.');
