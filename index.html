@@ -2955,6 +2955,7 @@ function applyVideoToBlock(sel){
   }
 }
 let blockCount=0;
+const fc1FormPlans=new WeakMap();
 function addBlockForm(data={}){
   blockCount++;
   const id='blk'+blockCount;
@@ -2962,13 +2963,16 @@ function addBlockForm(data={}){
   const div=document.createElement('div');
   div.className='block-form-item';div.id='bfi-'+id;
   div.dataset.dbId=data.id||'';
+  if(FC1_RELEASE_ENABLED&&!data.id&&Array.isArray(data.fc1_plan)&&data.fc1_plan.length){
+    fc1FormPlans.set(div,JSON.parse(JSON.stringify(data.fc1_plan)));
+  }
   div.innerHTML=`
     <div class="block-form-row">
-      <div class="form-group" style="margin:0"><label class="form-label">Nome do bloco</label><input class="form-input bname" placeholder="Ex: Warm Up, Bloco 1, Finisher..." value="${data.name||''}" style="font-size:13px;padding:8px 10px"></div>
-      <div class="form-group" style="margin:0"><label class="form-label">Duração (ex: 15')</label><input class="form-input bdur" placeholder="Ex: 15'" value="${data.duration||''}" style="font-size:13px;padding:8px 10px"></div>
+      <div class="form-group" style="margin:0"><label class="form-label">Nome do bloco</label><input class="form-input bname" placeholder="Ex: Warm Up, Bloco 1, Finisher..." value="${escAttr(data.name||'')}" style="font-size:13px;padding:8px 10px"></div>
+      <div class="form-group" style="margin:0"><label class="form-label">Duração (ex: 15')</label><input class="form-input bdur" placeholder="Ex: 15'" value="${escAttr(data.duration||'')}" style="font-size:13px;padding:8px 10px"></div>
     </div>
-    <div class="form-group" style="margin-bottom:6px"><label class="form-label">Conteúdo do bloco</label><textarea class="form-input bcontent" rows="4" placeholder="Escreve aqui os exercícios, séries, reps, notas... exatamente como fazes no Excel">${data.content||''}</textarea><div class="block-tools"><div class="block-quick-search"><input class="form-input bquick" type="search" autocomplete="off" placeholder="Pesquisar exercício… favoritos e recentes aparecem aqui" onfocus="rememberBlockQuickCaret('${id}');renderBlockQuickSearch('${id}',this.value)" oninput="renderBlockQuickSearch('${id}',this.value)" onkeydown="blockQuickSearchKey(event,'${id}')"><div class="block-quick-results" id="bqs-${id}"></div></div><button class="btn btn-library btn-xs" type="button" onclick="openExercisePicker('${id}')">Biblioteca completa</button></div></div>
-    <div class="form-group" style="margin-bottom:6px"><label class="form-label">Link do vídeo (YouTube/Drive)</label><input class="form-input bvideo" placeholder="https://..." value="${data.video_url||''}" style="font-size:13px;padding:8px 10px">${videoOptionsHtml(data.video_url||'')}</div>
+    <div class="form-group" style="margin-bottom:6px"><label class="form-label">Conteúdo do bloco</label><textarea class="form-input bcontent" rows="4" placeholder="Escreve aqui os exercícios, séries, reps, notas... exatamente como fazes no Excel">${escapeHtml(data.content||'')}</textarea><div class="block-tools"><div class="block-quick-search"><input class="form-input bquick" type="search" autocomplete="off" placeholder="Pesquisar exercício… favoritos e recentes aparecem aqui" onfocus="rememberBlockQuickCaret('${id}');renderBlockQuickSearch('${id}',this.value)" oninput="renderBlockQuickSearch('${id}',this.value)" onkeydown="blockQuickSearchKey(event,'${id}')"><div class="block-quick-results" id="bqs-${id}"></div></div><button class="btn btn-library btn-xs" type="button" onclick="openExercisePicker('${id}')">Biblioteca completa</button></div></div>
+    <div class="form-group" style="margin-bottom:6px"><label class="form-label">Link do vídeo (YouTube/Drive)</label><input class="form-input bvideo" placeholder="https://..." value="${escAttr(data.video_url||'')}" style="font-size:13px;padding:8px 10px">${videoOptionsHtml(data.video_url||'')}</div>
     <div class="form-group" style="margin-bottom:6px;display:flex;align-items:center;gap:10px">
       <label style="display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer">
         <input type="checkbox" class="bhas-score" ${data.has_score?'checked':''} onchange="this.closest('.block-form-item').querySelector('.score-label-wrap').style.display=this.checked?'block':'none'" style="accent-color:var(--accent);width:14px;height:14px">
@@ -2976,7 +2980,7 @@ function addBlockForm(data={}){
       </label>
     </div>
     <div class="score-label-wrap" style="display:${data.has_score?'block':'none'};margin-bottom:6px">
-      <div class="form-group" style="margin-bottom:0"><label class="form-label">Instrução de score para o cliente</label><input class="form-input bscore-label" placeholder="Ex: Quantos rounds completaste? / Que peso usaste no deadlift?" value="${data.score_label||''}" style="font-size:13px;padding:8px 10px"></div>
+      <div class="form-group" style="margin-bottom:0"><label class="form-label">Instrução de score para o cliente</label><input class="form-input bscore-label" placeholder="Ex: Quantos rounds completaste? / Que peso usaste no deadlift?" value="${escAttr(data.score_label||'')}" style="font-size:13px;padding:8px 10px"></div>
     </div>
     <div class="form-group" style="margin-bottom:4px">
       <label class="form-label" style="margin-bottom:6px">Timer <span style="color:var(--muted);font-weight:400;text-transform:none">(opcional)</span></label>
@@ -3005,6 +3009,11 @@ function addBlockForm(data={}){
         <button class="btn btn-danger btn-xs" type="button" onclick="removeBlockForm('${id}')">Remover bloco</button>
       </div>
     </div>`;
+  const copied=fc1FormPlans.get(div);
+  if(copied?.length){
+    const summary=document.createElement('p');summary.className='fc1-rx';summary.textContent='Prescrição individual incluída: '+copied.map(e=>e.name+' · '+e.sets+' séries').join(' | ')+' (sem resultados)';
+    div.insertBefore(summary,div.querySelector('.block-form-actions'));
+  }
   document.getElementById('blocksFormList').appendChild(div);
 }
 
@@ -3046,6 +3055,7 @@ function getBlocksFromForm(){
       timer_rest:el.querySelector('.btrest')?.value||null,
       timer_rounds:el.querySelector('.btrounds')?.value||null,
       sort_order:i,
+      ...(FC1_RELEASE_ENABLED&&!el.dataset.dbId&&fc1FormPlans.has(el)?{fc1_plan:fc1FormPlans.get(el)}:{})
     };
   });
 }
@@ -3094,6 +3104,16 @@ function duplicateBlockForm(blockId){
     timer_rest:el.querySelector('.btrest')?.value||'',
     timer_rounds:el.querySelector('.btrounds')?.value||''
   };
+  if(FC1_RELEASE_ENABLED){
+    try{
+      const plan=el.dataset.dbId?FC1.copyPrescription(el.dataset.dbId):fc1FormPlans.get(el);
+      if(plan?.length){
+        const w=S.workouts.find(x=>x.id===document.getElementById('wId').value);
+        if(w&&w.status!=='prep')return toast('Duplica a prescrição num treino em preparação.','err');
+        data.fc1_plan=plan;
+      }
+    }catch(e){return toast(e.message,'err');}
+  }
   addBlockForm(data);
   const clone=document.getElementById('blocksFormList').lastElementChild;
   if(clone&&el.nextElementSibling!==clone){
@@ -3151,6 +3171,13 @@ async function saveWorkout(){
     };
     if(!data.title){toast('Insere o nome do treino','err');return;}
     const blockData=getBlocksFromForm();
+    if(FC1_RELEASE_ENABLED){
+      const {client_id,status,...meta}=data;
+      const {data:wid,error}=await sb.rpc('fc1_pt_save_workout',{p_workout:id||null,p_client:client_id,p_meta:meta,p_blocks:blockData});
+      if(error||typeof wid!=='string')throw Error(error?.message||'O treino não foi confirmado.');
+      clearWorkoutDraft();closeModal('modalWorkout');toast(id?'Treino atualizado!':'Treino criado!');
+      await loadAll();renderWorkouts();return;
+    }
     let wId=id;
 
     if(id){
@@ -3234,10 +3261,23 @@ async function deleteWorkout(id){
   toast('Treino apagado');await loadAll();renderWorkouts();
 }
 
+let fc1CopyBusy=false;
+async function fc1CopyAction(name,args,onSuccess,successText){
+ if(fc1CopyBusy)return;
+ fc1CopyBusy=true;
+ try{
+  await ensureFreshSession();
+  const {data,error}=await sb.rpc(name,args);
+  if(error||typeof data!=='string')throw Error(error?.message||'Operação não confirmada.');
+  if(onSuccess)await onSuccess();
+  toast(successText);
+ }catch(e){toast('Não foi possível concluir: '+e.message,'err');}
+ finally{fc1CopyBusy=false;}
+}
 async function duplicateWorkout(id){
   const w=S.workouts.find(x=>x.id===id);
   if(!w){toast('Treino não encontrado','err');return;}
-  if(FC1.workoutHasPlan(id)&&!confirm('A cópia mantém o treino em texto, mas não copia ainda a prescrição individual nem os resultados. Continuar?'))return;
+  if(FC1_RELEASE_ENABLED)return fc1CopyAction('fc1_pt_copy_workout',{p_source:id,p_client:w.client_id,p_title:(w.title||'Treino')+' (cópia)'},async()=>{await loadAll();renderWorkouts();},'Treino duplicado!');
   const newWorkout={
     client_id:w.client_id,
     title:(w.title||'Treino')+' (cópia)',
@@ -3313,11 +3353,11 @@ function templateSearchText(t){
 async function saveWorkoutAsTemplate(id){
   const w=S.workouts.find(x=>x.id===id);
   if(!w){toast('Treino não encontrado','err');return;}
-  if(FC1.workoutHasPlan(id)&&!confirm('O modelo mantém o treino em texto, mas não inclui ainda a prescrição individual nem os resultados. Continuar?'))return;
   const suggested=w.title||'Modelo de treino';
   const name=prompt('Nome do modelo:',suggested);
   if(name===null)return;
   if(!name.trim()){toast('Indica um nome para o modelo','err');return;}
+  if(FC1_RELEASE_ENABLED)return fc1CopyAction('fc1_pt_save_template',{p_source:id,p_name:name.trim()},()=>refreshCloudWorkoutTemplates(),'Modelo guardado online!');
   const blocks=S.blocks.filter(b=>b.workout_id===id)
     .sort((a,b)=>(a.sort_order||0)-(b.sort_order||0))
     .map((b,i)=>({
@@ -3365,11 +3405,11 @@ function renderWorkoutTemplates(){
   }
   if(!templates.length){el.innerHTML='<div class="empty"><div>Nenhum modelo corresponde à pesquisa.</div></div>';return;}
   el.innerHTML='<div class="template-list">'+templates.map(t=>{
-    const isFav=fav.has(t.id),count=(t.blocks||[]).length;
+    const isFav=fav.has(t.id),count=(t.blocks||[]).length,structured=(t.blocks||[]).filter(b=>b.fc1_plan?.length).length;
     return `<div class="template-card ${isFav?'favorite':''}">
       <div class="template-main">
         <div class="template-name"><button class="template-star ${isFav?'on':''}" onclick="toggleWorkoutTemplateFavorite('${t.id}')" title="Favorito">${isFav?'★':'☆'}</button><span class="template-name-text">${escapeHtml(t.name)}</span></div>
-        <div class="template-meta">${escapeHtml(t.day||'Sem dia')}${t.duration?' · '+escapeHtml(t.duration)+' min':''} · ${count} bloco${count===1?'':'s'}${t.week?' · '+escapeHtml(t.week):''}</div>
+        <div class="template-meta">${escapeHtml(t.day||'Sem dia')}${t.duration?' · '+escapeHtml(t.duration)+' min':''} · ${count} bloco${count===1?'':'s'}${t.week?' · '+escapeHtml(t.week):''}${structured?' · '+structured+' com registo individual':''}</div>
         ${t.notes?`<div class="template-notes">${escapeHtml(t.notes)}</div>`:''}
       </div>
       <div class="template-actions">
@@ -3413,7 +3453,7 @@ async function applyWorkoutTemplate(id){
   document.getElementById('wDuration').value=t.duration||'';
   document.getElementById('wNotes').value=t.notes||'';
   document.getElementById('blocksFormList').innerHTML='';blockCount=0;
-  (t.blocks||[]).forEach(b=>addBlockForm(b));
+  (t.blocks||[]).forEach(b=>{const {id,...copy}=b;addBlockForm(copy);});
   if(!(t.blocks||[]).length)addBlockForm({name:'Bloco 1'});
   document.getElementById('modalWkTitle').textContent='Novo treino a partir de modelo';
   closeModal('modalWorkoutTemplates');openModal('modalWorkout');bindWorkoutDraftAutosave();
@@ -3465,7 +3505,7 @@ async function copyWorkoutToClient(){
   const title=document.getElementById('copyWorkoutTitle').value.trim();
   const w=S.workouts.find(x=>x.id===id);
   if(!w||!targetClientId){toast('Escolhe o cliente destino','err');return;}
-  if(FC1.workoutHasPlan(id)&&!confirm('A cópia mantém o treino em texto, mas não copia ainda a prescrição individual nem os resultados. Continuar?'))return;
+  if(FC1_RELEASE_ENABLED)return fc1CopyAction('fc1_pt_copy_workout',{p_source:id,p_client:targetClientId,p_title:title||((w.title||'Treino')+' (cópia)')},async()=>{closeModal('modalCopyWorkout');await loadAll();renderDashboard();renderWorkouts();},'Treino copiado para outro cliente!');
   const newWorkout={
     client_id: targetClientId,
     title: title || ((w.title||'Treino')+' (cópia)'),
@@ -3509,10 +3549,10 @@ function populateCopyBlockWorkouts(){
   const srcBlockId=document.getElementById('copyBlockId').value;
   const srcBlock=S.blocks.find(b=>b.id===srcBlockId);
   const sel=document.getElementById('copyBlockWorkout');
-  const workouts=S.workouts.filter(w=>w.client_id===clientId).sort((a,b)=>(a.title||'').localeCompare(b.title||''));
+  const workouts=S.workouts.filter(w=>w.client_id===clientId&&(!FC1_RELEASE_ENABLED||workoutRealStatus(w)==='prep')).sort((a,b)=>(a.title||'').localeCompare(b.title||''));
   sel.innerHTML='<option value="__new__">+ Criar novo treino</option>'+workouts.map(w=>`<option value="${w.id}">${escapeHtml(w.title)}${w.status?' · '+w.status:''}</option>`).join('');
   const sourceWorkout=srcBlock?S.workouts.find(w=>w.id===srcBlock.workout_id):null;
-  if(sourceWorkout&&sourceWorkout.client_id===clientId)sel.value=sourceWorkout.id;
+  if(sourceWorkout&&sourceWorkout.client_id===clientId&&(!FC1_RELEASE_ENABLED||workoutRealStatus(sourceWorkout)==='prep'))sel.value=sourceWorkout.id;
   toggleCopyBlockNewTitle();
 }
 
@@ -3530,7 +3570,7 @@ async function copyBlockToTarget(){
   let workoutId=document.getElementById('copyBlockWorkout').value;
   const b=S.blocks.find(x=>x.id===blockId);
   if(!b||!clientId){toast('Dados incompletos','err');return;}
-  if(FC1.hasPlan(blockId)&&!confirm('A cópia mantém o bloco em texto, mas não copia ainda a prescrição individual nem os resultados. Continuar?'))return;
+  if(FC1_RELEASE_ENABLED)return fc1CopyAction('fc1_pt_copy_block',{p_source:blockId,p_client:clientId,p_target:workoutId==='__new__'?null:workoutId,p_title:document.getElementById('copyBlockNewTitle').value.trim()||'Treino com bloco copiado'},async()=>{closeModal('modalCopyBlock');await loadAll();renderWorkouts();},'Bloco copiado!');
   if(workoutId==='__new__'){
     const title=document.getElementById('copyBlockNewTitle').value.trim()||'Treino com bloco copiado';
     const{data:rows,error}=await sb.from('workouts').insert({client_id:clientId,title,day:null,week:null,duration:null,notes:'',status:'prep'}).select('*');
@@ -5271,9 +5311,13 @@ const FC1=(()=>{
  function hasPlan(bid){return FC1_RELEASE_ENABLED&&record(bid).plan.length>0}
  function workoutHasPlan(wid){return FC1_RELEASE_ENABLED&&[...entries.values()].some(r=>r.workout_id===wid&&r.plan.length>0)}
  function lockedWorkout(wid){return FC1_RELEASE_ENABLED&&[...entries.values()].some(r=>r.workout_id===wid&&r.locked_at)}
+ function copyPrescription(bid){
+  if(mode!=='pt'||loadError)throw Error('Não foi possível validar a prescrição. Atualiza a APP e tenta novamente.');
+  return copy(record(bid).plan);
+ }
  function failed(){return loadError}
  function credential(){return FC1_RELEASE_ENABLED&&mode==='client'&&access?.key&&!loadError?access:null}
- return {hasPlan,workoutHasPlan,lockedWorkout,failed,credential,configure,reset,load,ptBlock,clientBlock,open,close,add,remove,change,field,savePlan,editSet,cancelSet,saveSet,incomplete,rpcAdapter,validatePlan,validateValues};
+ return {hasPlan,workoutHasPlan,lockedWorkout,failed,copyPrescription,credential,configure,reset,load,ptBlock,clientBlock,open,close,add,remove,change,field,savePlan,editSet,cancelSet,saveSet,incomplete,rpcAdapter,validatePlan,validateValues};
 })();
 
 
@@ -5290,7 +5334,8 @@ function secureClientFailure(msg){
  timers={};for(const k of Object.keys(_blockRegistry))delete _blockRegistry[k];
  FC1.reset();_feedbackWorkoutId=null;_feedbackDifficulty=null;_feedbackEffort=null;_feedbackDiscomfort=null;
  for(const id of ['playerPreview','playerTitle','playerNotes','playerProgs','feedbackComment']){const el=document.getElementById(id);if(el){el.textContent='';if('value' in el)el.value='';}}
- window._cvRefreshToken=null;window._cvClientId=null;window._cvVisibleIds=[];window._cvProgressSeries=[];window._annualRecap=null;
+ window._cvRefreshToken=null;window._cvClientId=null;window._cvVisibleIds=[];window._cvProgressSeries=[];window._annualRecap=null;window._cvDone=0;window._cvTotal=0;
+ const toastEl=document.getElementById('toast');if(toastEl){toastEl.textContent='';toastEl.className='toast';}
  document.getElementById('annualRecap')?.remove();document.getElementById('feedbackModal')?.remove();document.querySelectorAll('.modal-bg.open').forEach(el=>el.classList.remove('open'));
  S.workouts=[];S.blocks=[];S.scores=[];S.completions=[];S.videos=[];S.exerciseLibrary=[];
  const content=document.getElementById('clientViewContent');if(content){content.innerHTML='';const box=document.createElement('div');box.className='empty';box.textContent=msg;content.appendChild(box);}
