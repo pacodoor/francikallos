@@ -159,7 +159,8 @@ begin
   delete from fc1_private.plans where block_id=p_block;
   return jsonb_build_object('block_id',p_block,'workout_id',wid,'plan','[]'::jsonb,'logs','[]'::jsonb);
  end if;
- if cid is null or not exists(select 1 from fc1_private.client_keys k join public.clients c on c.id=k.client_id where k.client_id=cid and k.revoked_at is null and c.is_active) then
+ if cid is null or not exists(select 1 from public.clients c where c.id=cid and c.is_active) then raise exception 'Cliente indisponível.';end if;
+ if wstatus is distinct from 'prep' and not exists(select 1 from fc1_private.client_keys k where k.client_id=cid and k.revoked_at is null) then
   raise exception 'Gera primeiro o link seguro do cliente.';
  end if;
  insert into fc1_private.plans(block_id,workout_id,client_id,plan) values(p_block,wid,cid,p_plan)
