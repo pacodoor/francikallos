@@ -24,4 +24,15 @@ drop policy "public read scores" on public.scores;
 drop policy "public read videos" on public.videos;
 drop policy "public read workouts" on public.workouts;
 drop policy fc1_legacy_insert_guard on public.completions;
+-- Retire the obsolete synthetic-demo RPCs, if present; never delete demo/history rows.
+-- No effect on a fresh isolated database. The old demo must not remain a public API after cutover.
+do $$ declare f record; begin
+ for f in select p.proname,pg_get_function_identity_arguments(p.oid) as args
+ from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+ where n.nspname='public' and p.proname in (
+ 'fc1test_client_complete','fc1test_client_get','fc1test_client_save_set',
+ 'fc1test_pt_get','fc1test_pt_issue_key','fc1test_pt_reset_demo','fc1test_pt_save_plan')
+ loop execute format('revoke execute on function public.%I(%s) from public,anon,authenticated',f.proname,f.args); end loop;
+end $$;
 commit;
+

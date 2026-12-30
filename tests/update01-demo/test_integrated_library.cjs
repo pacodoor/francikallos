@@ -1,0 +1,17 @@
+const fs=require('node:fs');const path=require('node:path');const vm=require('node:vm');const assert=require('node:assert/strict');
+const html=fs.readFileSync(path.resolve(__dirname,'../../index.html'),'utf8');
+const dom=Object.fromEntries(['exSearch','exLevelFilter','exCategoryFilter','exActiveFilter','exerciseLibraryList','exerciseLibrarySummary'].map(x=>[x,{value:'',innerHTML:''}]));
+const exercise=(i,name,level='Iniciante/Intermédio',active=true)=>({id:String(i),name,level,is_active:active,gif_url:'demo.gif',category:'Strength',equipment:['Peso corporal']});
+const records=Array.from({length:70},(_,i)=>exercise(i,'Z movimento '+i)).concat([exercise(71,'Skater Jump/ Lateral Bound'),exercise(72,'Inativo','Elite',false)]);
+const env={S:{exerciseLibrary:records},document:{getElementById:id=>dom[id],querySelectorAll:()=>[]},exerciseFavoriteIds:()=>[],escapeHtml:s=>String(s),jsStr:s=>String(s),showGif:(...args)=>{env.media=args}};
+vm.createContext(env);
+const library=html.slice(html.indexOf('const EXERCISE_ALIASES='),html.indexOf('function openNewExercise()'));
+vm.runInContext(library,env);dom.exActiveFilter.value='active';
+vm.runInContext('renderLibrary()',env);assert.equal((dom.exerciseLibraryList.innerHTML.match(/class="exercise-list-name"/g)||[]).length,60);assert(!dom.exerciseLibraryList.innerHTML.includes('<img'));assert(dom.exerciseLibraryList.innerHTML.includes('Mostrar mais'));
+vm.runInContext('moreLibraryExercises()',env);assert.equal((dom.exerciseLibraryList.innerHTML.match(/class="exercise-list-name"/g)||[]).length,71);
+dom.exSearch.value='lateral bound';vm.runInContext('renderLibrary()',env);assert.equal((dom.exerciseLibraryList.innerHTML.match(/class="exercise-list-name"/g)||[]).length,1);assert(dom.exerciseLibraryList.innerHTML.includes('Skater Jump/ Lateral Bound'));
+vm.runInContext("openLibraryExercise('71')",env);assert.deepEqual(env.media.slice(0,2),['demo.gif','Skater Jump/ Lateral Bound']);
+dom.exSearch.value='skater jumps';assert.equal(vm.runInContext('filteredExercises().length',env),1);
+dom.exSearch.value='';dom.exLevelFilter.value='Intermédio';assert.equal(vm.runInContext('filteredExercises().length',env),71);dom.exLevelFilter.value='Iniciante/Intermédio';assert.equal(vm.runInContext('filteredExercises().length',env),71);
+dom.exLevelFilter.value='';dom.exActiveFilter.value='inactive';assert.equal(vm.runInContext('filteredExercises().length',env),1);
+console.log('PASS list pagination, lazy GIF markup, alias/token search, selection, combined level and inactive filters');

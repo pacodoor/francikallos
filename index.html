@@ -540,6 +540,17 @@ input,select,textarea{font-family:var(--fb)}
 .library-summary-chip strong{color:var(--text);font-family:var(--fh)}
 .exercise-aliases{font-size:10px;color:var(--muted);line-height:1.45}
 .exercise-aliases strong{color:var(--accent);font-weight:700}
+
+.exercise-list{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--s1)}
+.exercise-list-entry+ .exercise-list-entry{border-top:1px solid var(--border)}
+.exercise-list-entry.inactive{opacity:.6}
+.exercise-list-row{display:flex;align-items:stretch;min-height:44px}
+.exercise-list-name{flex:1;min-width:0;text-align:left;padding:10px 13px;background:transparent;color:var(--text);border:0;font:700 14px var(--fh);cursor:pointer;overflow-wrap:anywhere;line-height:1.35}
+.exercise-list-name:hover,.exercise-list-name:focus-visible,.exercise-list-options:hover{background:var(--s2);color:var(--accent)}
+.exercise-list-options{flex:0 0 48px;display:grid;place-items:center;background:transparent;border:0;border-left:1px solid var(--border);color:var(--muted);font:700 20px var(--fh);cursor:pointer}
+.exercise-list-details{padding:10px 13px 13px;background:var(--s2);display:flex;flex-direction:column;gap:8px}
+.exercise-list-more{display:flex;align-items:center;justify-content:center;gap:10px;margin:12px 0;flex-wrap:wrap;color:var(--muted);font-size:12px}
+
 .exercise-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
 .exercise-card{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:13px;display:flex;flex-direction:column;gap:8px}
 .exercise-card.inactive{opacity:.48}
@@ -765,7 +776,7 @@ input,select,textarea{font-family:var(--fb)}
 <!-- EXERCISE LIBRARY -->
 <div class="page" id="page-library">
   <div class="ph">
-    <div><h2>Biblioteca de Exercícios <span style="font-size:10px;color:var(--accent);vertical-align:middle">v2.2.6</span></h2><p>118 exercícios validados · pesquisa inteligente + favoritos + recentes.</p></div>
+    <div><h2>Biblioteca de Exercícios <span style="font-size:10px;color:var(--accent);vertical-align:middle">v2.2.6</span></h2><p>Pesquisa por nome, alias, músculo ou equipamento · toca num exercício para ver a demonstração.</p></div>
     <div class="ph-actions"><button class="btn btn-ghost" type="button" onclick="seedBaseExercises()">Importar Biblioteca 2.2.6 (118)</button><button class="btn btn-accent" type="button" onclick="openNewExercise()">+ Novo exercício</button></div>
   </div>
   <div class="library-toolbar">
@@ -1778,8 +1789,8 @@ function jsStr(s){return String(s||'').replaceAll('\\','\\\\').replaceAll("'","\
 //  MODAL HELPERS
 // ==============================
 function openModal(id){document.getElementById(id).classList.add('open');}
-function closeModal(id){document.getElementById(id).classList.remove('open');}
-document.querySelectorAll('.modal-bg').forEach(m=>{m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open');});});
+function closeModal(id){document.getElementById(id).classList.remove('open');if(id==='modalPlayer')document.getElementById('playerPreview').replaceChildren();}
+document.querySelectorAll('.modal-bg').forEach(m=>{m.addEventListener('click',e=>{if(e.target===m){if(m.id==='modalPlayer')closeModal('modalPlayer');else m.classList.remove('open');}});});
 
 // ==============================
 //  TOAST
@@ -3672,7 +3683,7 @@ function playUrl(url,title,notes,v,mediaType,event){
   document.getElementById('playerTitle').textContent=title||'Vídeo';
   const prev=document.getElementById('playerPreview');
   if(url){
-    const yt=url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/)([^&?\/]+)/);
+    const yt=url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{11})(?=$|[&?#/])/);
     const isDrive=/drive\.google\.com\//i.test(url)||/lh3\.googleusercontent\.com\/d\//i.test(url);
     const isGif=mediaType==='gif'||/\.gif(?:$|[?#])/i.test(url);
 
@@ -3716,6 +3727,8 @@ const _blockQuickCaret={};
 
 // Aliases de pesquisa: permitem encontrar o mesmo exercício por nomes alternativos sem criar duplicados.
 const EXERCISE_ALIASES={
+  'skater jumps':['skater jump','lateral bound','lateral bounds'],
+  'skater jump lateral bound':['skater jump','skater jumps','lateral bound','lateral bounds'],
   'dumbbell floor press':['dumbbell floor press (pega neutra)','dumbbell floor press (neutral grip)','neutral grip dumbbell floor press'],
   'one leg glute bridge':['single leg glute bridge','unilateral glute bridge','glute bridge unilateral','glute bridge walk'],
   'hamstring walkout':['glute bridge walkout','hamstring bridge walkout','glute bridge walkout hamstring walkout'],
@@ -3820,9 +3833,9 @@ function findExerciseNameConflict(name,ignoreId=''){
 }
 function exerciseLevelMatches(value,filter){
   if(!filter)return true;
-  const v=normalizeSearchText(value),f=normalizeSearchText(filter);
-  if(f.includes('/'))return v===f;
-  return v.split('/').map(x=>x.trim()).includes(f);
+  const v=String(value||'').split('/').map(normalizeSearchText).filter(Boolean);
+  const f=String(filter||'').split('/').map(normalizeSearchText).filter(Boolean);
+  return f.length>1?v.join('/')===f.join('/'):v.includes(f[0]);
 }
 
 function findExerciseByReference(reference){
@@ -3875,6 +3888,7 @@ function filteredExercises({picker=false}={}){
   const level=document.getElementById(picker?'pickerLevel':'exLevelFilter')?.value||'';
   const category=document.getElementById(picker?'pickerCategory':'exCategoryFilter')?.value||'';
   const active=document.getElementById('exActiveFilter')?.value||'active';
+  const tokens=q.split(' ').filter(Boolean);
   return (S.exerciseLibrary||[]).map(normalizeExercise).filter(e=>{
     if(picker && !e.is_active)return false;
     if(!picker){
@@ -3883,42 +3897,85 @@ function filteredExercises({picker=false}={}){
     }
     if(!exerciseLevelMatches(e.level,level))return false;
     if(category && e.category!==category)return false;
-    if(q&&!exerciseSearchMatches(e,q))return false;
+    if(tokens.length){const hay=exerciseSearchHaystack(e);if(!tokens.every(token=>hay.includes(token)))return false;}
     return true;
-  }).sort((a,b)=>{
-    if(q){const d=exerciseSearchScore(b,q)-exerciseSearchScore(a,q);if(d)return d;}
-    return a.name.localeCompare(b.name,'en');
-  });
+  }).map(e=>({e,score:q?exerciseSearchScore(e,q):0})).sort((a,b)=>b.score-a.score||a.e.name.localeCompare(b.e.name,'en')).map(row=>row.e);
+}
+const LIBRARY_PAGE_SIZE=60;
+let _libraryVisibleCount=LIBRARY_PAGE_SIZE,_libraryFilterKey='',_libraryDetailsId='';
+function libraryFilterKey(){
+  return JSON.stringify(['exSearch','exLevelFilter','exCategoryFilter','exActiveFilter'].map(id=>document.getElementById(id)?.value||''));
+}
+function libraryRelationCounts(){
+  const names=new Set(),relations=[];
+  for(const raw of (S.exerciseLibrary||[])){
+    const e=normalizeExercise(raw);
+    names.add(normalizeSearchText(e.name));
+    for(const alias of exerciseAliases(e.name))names.add(normalizeSearchText(alias));
+    for(const value of [e.regressions,e.progressions]){
+      if(String(value||'').trim())relations.push(normalizeSearchText(value));
+    }
+  }
+  return {total:relations.length,linked:relations.filter(v=>v&&names.has(v)).length};
+}
+function openLibraryExercise(id){
+  const raw=(S.exerciseLibrary||[]).find(e=>e.id===id);if(!raw)return;
+  const e=normalizeExercise(raw);
+  if(e.gif_url){showGif(e.gif_url,e.name,e.instructions);return;}
+  if(e.video_url){playUrl(e.video_url,e.name,e.instructions,null,'video');return;}
+  editExercise(id);
+}
+function toggleLibraryDetails(id){
+  _libraryDetailsId=_libraryDetailsId===id?'':id;
+  renderLibrary();
+  const button=document.getElementById('library-options-'+id);if(button)button.focus({preventScroll:true});
+}
+function moreLibraryExercises(){
+  const previous=_libraryVisibleCount;
+  _libraryVisibleCount+=LIBRARY_PAGE_SIZE;renderLibrary();
+  const next=document.querySelectorAll('#exerciseLibraryList .exercise-list-name')[previous];
+  if(next)next.focus({preventScroll:true});
 }
 function renderLibrary(){
   const el=document.getElementById('exerciseLibraryList');if(!el)return;
+  const filterKey=libraryFilterKey();
+  if(filterKey!==_libraryFilterKey){_libraryFilterKey=filterKey;_libraryVisibleCount=LIBRARY_PAGE_SIZE;_libraryDetailsId='';}
   const rows=filteredExercises();
   const total=(S.exerciseLibrary||[]).length;
   const active=(S.exerciseLibrary||[]).filter(e=>e.is_active!==false).length;
   const summary=document.getElementById('exerciseLibrarySummary');
   if(summary){
-    const relationValues=(S.exerciseLibrary||[]).flatMap(raw=>{const e=normalizeExercise(raw);return [e.regressions,e.progressions].map(v=>String(v||'').trim()).filter(Boolean);});
-    const linkedRelations=relationValues.filter(v=>!!findExerciseByReference(v)).length;
-    summary.innerHTML=`<span class="library-summary-chip"><strong>${rows.length}</strong> resultado${rows.length===1?'':'s'}</span><span class="library-summary-chip"><strong>${active}</strong> ativos</span><span class="library-summary-chip"><strong>${total}</strong> total</span><span class="library-summary-chip" title="Relações de regressão/progressão reconhecidas na biblioteca"><strong style="color:${linkedRelations===relationValues.length?'var(--green)':'var(--yellow)'}">${linkedRelations}/${relationValues.length}</strong> relações ligadas</span>`;
+    const rel=libraryRelationCounts();
+    summary.innerHTML=`<span class="library-summary-chip"><strong>${rows.length}</strong> resultado${rows.length===1?'':'s'}</span><span class="library-summary-chip"><strong>${active}</strong> ativos</span><span class="library-summary-chip"><strong>${total}</strong> total</span><span class="library-summary-chip" title="Relações de regressão/progressão reconhecidas na biblioteca"><strong style="color:${rel.linked===rel.total?'var(--green)':'var(--yellow)'}">${rel.linked}/${rel.total}</strong> relações ligadas</span>`;
   }
   if(!rows.length){el.innerHTML='<div class="empty"><div class="empty-icon">📚</div><div>Sem exercícios nesta pesquisa.<br>Experimenta outros termos, aliases, equipamento ou músculos.</div></div>';return;}
-  el.innerHTML='<div class="exercise-grid">'+rows.map(e=>`<div class="exercise-card ${e.is_active?'':'inactive'}">
-    <div class="exercise-title">${escapeHtml(e.name)}</div>
-    ${exerciseAliases(e.name).length?`<div class="exercise-aliases"><strong>Também conhecido como:</strong> ${escapeHtml(exerciseAliases(e.name).join(', '))}</div>`:''}
-    <div class="exercise-tags">
-      ${e.level?`<span class="exercise-tag level">${escapeHtml(e.level)}</span>`:''}
-      ${e.category?`<span class="exercise-tag">${escapeHtml(e.category)}</span>`:''}
-      ${e.equipment.slice(0,3).map(x=>`<span class="exercise-tag">${escapeHtml(x)}</span>`).join('')}
+  const visible=rows.slice(0,_libraryVisibleCount);
+  const favorites=new Set(exerciseFavoriteIds());
+  el.innerHTML='<div class="exercise-list">'+visible.map(e=>{
+    const id=escapeHtml(jsStr(e.id)),expanded=_libraryDetailsId===e.id, favorite=favorites.has(e.id);
+    return `<div class="exercise-list-entry ${e.is_active?'':'inactive'}">
+    <div class="exercise-list-row">
+      <button class="exercise-list-name" type="button" title="${e.gif_url?'Abrir GIF':e.video_url?'Abrir vídeo':'Abrir ficha'}" onclick="openLibraryExercise('${id}')">${escapeHtml(e.name)}</button>
+      <button class="exercise-list-options" id="library-options-${escapeHtml(e.id)}" type="button" aria-label="Opções de ${escapeHtml(e.name)}" aria-expanded="${expanded}" onclick="toggleLibraryDetails('${id}')">⋯</button>
     </div>
-    <div class="exercise-meta">${escapeHtml(e.primary_muscles.join(', ')||'Sem músculos definidos')}</div>
-    ${e.gif_url?`<img class="exercise-gif" src="${escapeHtml(normalizeMediaUrl(e.gif_url))}" alt="${escapeHtml(e.name)}" loading="lazy" onerror="this.style.display='none'">`:''}
-    <div class="exercise-media-actions">${e.gif_url?`<button class="btn btn-library btn-xs" type="button" onclick="showGif('${escapeHtml(jsStr(e.gif_url))}','${escapeHtml(jsStr(e.name))}','${escapeHtml(jsStr(e.instructions))}',event);return false">Ver GIF</button>`:''}${e.video_url?`<button class="btn btn-ghost btn-xs" type="button" onclick="playUrl('${escapeHtml(jsStr(e.video_url))}','${escapeHtml(jsStr(e.name))}','${escapeHtml(jsStr(e.instructions))}',null,'video',event);return false">Ver vídeo</button>`:''}</div>
-    <div class="exercise-card-actions">
-      <button class="btn btn-ghost btn-xs btn-favorite ${isExerciseFavorite(e.id)?'on':''}" type="button" onclick="toggleExerciseFavorite('${e.id}',event)">${isExerciseFavorite(e.id)?'★ Favorito':'☆ Favorito'}</button>
-      <button class="btn btn-ghost btn-xs" type="button" onclick="editExercise('${e.id}')">Editar</button>
-      <button class="btn ${e.is_active?'btn-yellow':'btn-green'} btn-xs" type="button" onclick="toggleExerciseActive('${e.id}',${e.is_active?'false':'true'})">${e.is_active?'Desativar':'Ativar'}</button>
-    </div>
-  </div>`).join('')+'</div>';
+    ${expanded?`<div class="exercise-list-details">
+      ${exerciseAliases(e.name).length?`<div class="exercise-aliases"><strong>Também conhecido como:</strong> ${escapeHtml(exerciseAliases(e.name).join(', '))}</div>`:''}
+      <div class="exercise-tags">${e.level?`<span class="exercise-tag level">${escapeHtml(e.level)}</span>`:''}${e.category?`<span class="exercise-tag">${escapeHtml(e.category)}</span>`:''}${e.equipment.slice(0,3).map(x=>`<span class="exercise-tag">${escapeHtml(x)}</span>`).join('')}</div>
+      <div class="exercise-meta">${escapeHtml(e.primary_muscles.join(', ')||'Sem músculos definidos')}</div>
+      <div class="exercise-media-actions">${e.gif_url?`<button class="btn btn-library btn-xs" type="button" onclick="openLibraryExercise('${id}')">Ver GIF</button>`:''}${e.video_url?`<button class="btn btn-ghost btn-xs" type="button" onclick="openLibraryExerciseVideo('${id}',event)">Ver vídeo</button>`:''}</div>
+      <div class="exercise-card-actions">
+        <button class="btn btn-ghost btn-xs btn-favorite ${favorite?'on':''}" type="button" onclick="toggleExerciseFavorite('${id}',event)">${favorite?'★ Favorito':'☆ Favorito'}</button>
+        <button class="btn btn-ghost btn-xs" type="button" onclick="editExercise('${id}')">Editar</button>
+        <button class="btn ${e.is_active?'btn-yellow':'btn-green'} btn-xs" type="button" onclick="toggleExerciseActive('${id}',${e.is_active?'false':'true'})">${e.is_active?'Desativar':'Ativar'}</button>
+      </div>
+    </div>`:''}
+    </div>`;
+  }).join('')+'</div>'+ (visible.length<rows.length?`<div class="exercise-list-more"><span>${visible.length} de ${rows.length} exercícios</span><button class="btn btn-ghost" type="button" onclick="moreLibraryExercises()">Mostrar mais</button></div>`:'');
+}
+function openLibraryExerciseVideo(id,event){
+  const raw=(S.exerciseLibrary||[]).find(e=>e.id===id);if(!raw)return;
+  const e=normalizeExercise(raw);
+  if(e.video_url)playUrl(e.video_url,e.name,e.instructions,null,'video',event);
 }
 function openNewExercise(){
   ['exId','exName','exEquipment','exPrimary','exSecondary','exVideoUrl','exGifUrl','exInstructions','exCommonErrors','exRegressions','exProgressions'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
@@ -4008,7 +4065,7 @@ function toggleExerciseFavorite(id,event,blockId){
   const ids=exerciseFavoriteIds();
   const on=ids.includes(id);
   saveExerciseStoredIds(EXERCISE_FAVORITES_KEY,on?ids.filter(x=>x!==id):[id,...ids]);
-  if(document.getElementById('exerciseLibraryList'))renderLibrary();
+  if(document.getElementById('page-library')?.classList.contains('active'))renderLibrary();
   if(blockId){const item=document.getElementById('bfi-'+blockId);const input=item?.querySelector('.bquick');renderBlockQuickSearch(blockId,input?.value||'');}
   if(document.getElementById('exercisePickerList')&&document.getElementById('modalExercisePicker')?.classList.contains('open'))renderExercisePicker();
 }
@@ -4329,7 +4386,11 @@ async function showClientView(token){
   });
 
 
-  if(FC1_RELEASE_ENABLED)await FC1.load('client',{key:fc1ClientKey(),clientId:client.id});
+  if(FC1_RELEASE_ENABLED){
+    const loaded=await FC1.load('client',{key:fc1ClientKey(),clientId:client.id});
+    if(!stillCurrent())return;
+    if(secureClientRoute()&&!loaded)return secureClientFailure('Não foi possível validar o acesso. Atualiza a página ou pede um novo link ao teu PT.');
+  }
   if(!stillCurrent())return;
   // Keep the public client state complete: progression/history needs the workout
   // metadata to match each historical score to the correct test (Run, Jump rope, etc.).
@@ -5402,3 +5463,4 @@ async function fc1CompletionRoute(workoutId,payload){
 
 </body>
 </html>
+
