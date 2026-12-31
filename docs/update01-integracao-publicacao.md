@@ -39,3 +39,10 @@ Criar projeto de ensaio Supabase separado, sem copiar linhas reais, sem chaves/i
 - Fase D: ativar Update 1 só após confirmação de que todas as rotas seguras funcionam e teste feito pelo Francisco. Monitorizar erros, falhas de acesso e conclusões. Se necessário manter modo simples seguro até correção. A autorização de preparar ou testar NÃO é autorização de publicação.
 
 Fontes: https://supabase.com/docs/guides/platform/backups ; https://supabase.com/docs/guides/deployment/branching ; https://supabase.com/docs/guides/api/securing-your-api .
+
+## Estado em 31/12/2026
+Integração da branch main concluída; verificação main ainda no mesmo commit 5043b1590fb091fe5dc9ed704a8842112a6bf94d. Estágios base, extensão, cópias e corte aplicados e validados apenas em Francikallos-Teste, com todos os testes SQL pós-corte acima aprovados e revertidos (ver `docs/update01-ensaio-supabase-independente.md`). Preview integrado exclusivamente fictício: https://francikallos-pf5emqs87-francisco-pinto-s-projects.vercel.app/.
+ 
+A conta está no plano Free. Supabase recomenda backup externo por CLI; o ambiente remoto não disponibiliza a CLI/psql/pg_dump nem acesso direto à BD. Não pedir password/token por chat, não exportar fichas de clientes através de resultados de SQL ou repositórios. Preparar backup no computador autorizado do PT com CLI oficial, ficheiros privados/cifrados e validação independente. A produção não tem objetos Storage hoje (metadados agregados), mas rever os fornecedores externos de GIFs e ficheiros, que não estão no dump PostgreSQL. Fonte https://supabase.com/docs/guides/platform/backups e https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore .
+ 
+GO/NO-GO: **NO-GO** até existir backup real recuperável verificado, teste do navegador e integração Auth/API/PWA, revisão de segurança e plano aprovado de entrega/revogação dos links. Não há migração publicada na APP principal.
