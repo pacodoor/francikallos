@@ -3616,8 +3616,8 @@ function renderVideos(){
         <div class="video-thumb">${ti[v.type]||''}<div class="video-play-ov"><div class="play-circle"><div class="play-tri"></div></div></div></div>
       </div>
       <div class="video-info">
-        <div class="video-name">${v.name}</div>
-        <div class="video-type">${v.type}${v.base_exercise?' · '+v.base_exercise:''}</div>
+        <div class="video-name">${escapeHtml(v.name)}</div>
+        <div class="video-type">${escapeHtml(v.type)}${v.base_exercise?' · '+escapeHtml(v.base_exercise):''}</div>
         <div style="display:flex;gap:5px;margin-top:8px">
           <button class="btn btn-ghost btn-xs" style="flex:1" onclick="editVideo('${v.id}')"> Editar</button>
           <button class="btn btn-danger btn-xs" style="flex:1" onclick="deleteVideo('${v.id}')">X Apagar</button>
