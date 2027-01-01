@@ -15,7 +15,7 @@ const navigator={onLine:true};
 const ctx=vm.createContext({window,document,navigator,console,URLSearchParams,location:{hash:'#fc1='+'a'.repeat(64),search:'',reload(){}},performance:{now:()=>monotonic},Date:{now:()=>clock},setTimeout:(fn,delay)=>{tasks.set(++nextTimer,{fn,delay});return nextTimer},clearTimeout:id=>tasks.delete(id),setInterval:()=>++nextTimer,clearInterval:id=>tasks.delete(id),FC1_LINKS_ENABLED:true,FC1_RELEASE_ENABLED:true,FC1_LEGACY_ALLOWED:false,
   S:{workouts:[],blocks:[],clients:[],videos:[],scores:[],completions:[]},
   FC1:{reset(){},load:async()=>true},timers:{},_blockRegistry:{},_feedbackWorkoutId:null,_feedbackDifficulty:null,_feedbackEffort:null,_feedbackDiscomfort:null,
-  clearPTSession(){},showLogin(){ptLogin++},ensureFreshSession:async()=>({}),setupNav(){},loadAll:async()=>{ptLoads++},refreshCloudWorkoutTemplates:async()=>{},renderDashboard(){},requestNotifPermission(){},startPolling(){},
+  _ptAuthEpoch:0,clearPTSession(){},showLogin(){ptLogin++},ensureFreshSession:async()=>({}),setupNav(){},loadAll:async()=>{ptLoads++},refreshCloudWorkoutTemplates:async()=>{},renderDashboard(){},requestNotifPermission(){},startPolling(){},
   sb:{rpc:async()=>{throw Error('Unexpected mocked RPC')}}
 });
 function run(s){return vm.runInContext(s,ctx)}

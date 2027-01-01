@@ -1235,15 +1235,6 @@ const sb={from:t=>new Q(t),rpc:callPTRpc};
 async function touchClientAccess(token){
   try{await fetch(SURL+'/rest/v1/rpc/touch_client_access',{method:'POST',headers:{'Content-Type':'application/json','apikey':SKEY,'Authorization':'Bearer '+SKEY},body:JSON.stringify({p_token:token})});}catch(e){}
 }
-function normalizeMediaUrl(url){
-  const raw=String(url||'').trim();
-  if(!raw)return '';
-  const drive=raw.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([-\w]+)/i);
-  // Use Google's direct content host. The /uc endpoint may redirect to the
-  // Drive preview page, which makes a GIF appear to open outside the app.
-  return drive?'https://lh3.googleusercontent.com/d/'+drive[1]:raw;
-}
-
 // Render only safe media locations; keep raster data URIs for bundled/demo GIFs.
 // Never use a substring of an arbitrary URL as evidence of its host.
 function safeMediaUrl(value){
@@ -1254,7 +1245,11 @@ function safeMediaUrl(value){
     const parsed=new URL(raw,location.origin+location.pathname);
     if(parsed.username||parsed.password)return '';
     if(parsed.protocol!=='https:'&&!(parsed.protocol==='http:'&&parsed.origin===location.origin))return '';
-    if(parsed.hostname==='drive.google.com')return normalizeMediaUrl(parsed.href);
+    if(parsed.hostname==='drive.google.com'){
+      const id=safeDriveMediaId(parsed.href)||
+        (['/open','/uc'].includes(parsed.pathname)?parsed.searchParams.get('id'):null);
+      return /^[-\w]+$/.test(id||'')?'https://lh3.googleusercontent.com/d/'+id:'';
+    }
     return parsed.href;
   }catch(_){return '';}
 }
@@ -1317,11 +1312,39 @@ async function refreshPTSession(force=false){
     if(!r.ok)throw new Error(data.error_description||data.msg||data.message||'Não foi possível renovar a sessão');
     const session={access_token:data.access_token,refresh_token:data.refresh_token||current.refresh_token,expires_at:Date.now()+((data.expires_in||3600)-60)*1000,user:data.user||current.user||null};
     if(authEpoch!==_ptAuthEpoch)throw new Error('Sessão terminada.');
+    const stored=readStoredPTSession();
+    if(!stored||stored.user?.id!==current.user?.id)throw new Error('Sessão terminada.');
+    if(stored.refresh_token!==current.refresh_token){
+      setAuthHeaders(stored.access_token,stored.user);
+      return stored;
+    }
     localStorage.setItem(PT_SESSION_KEY,JSON.stringify(session));setAuthHeaders(session.access_token,session.user);return session;
   })();
   try{return await _refreshPromise;}finally{_refreshPromise=null;}
 }
 async function ensureFreshSession(){return refreshPTSession(false);}
+// A shared session can be cleared or replaced while this tab is waiting for Auth.
+function leaveStalePTView(){
+  ++_ptAuthEpoch;
+  setAnonHeaders();
+  document.body.hidden=true;
+  document.getElementById('navTabs').style.display='none';
+  document.querySelectorAll('.page,.modal-bg').forEach(p=>p.classList.remove('active','open'));
+  for(const key of Object.keys(S))if(Array.isArray(S[key]))S[key]=[];
+  // Do not remove a newer session written by another tab.
+  location.reload();
+}
+window.addEventListener('storage',event=>{
+  if(event.storageArea!==localStorage||(event.key!==PT_SESSION_KEY&&event.key!==null)||!PT_USER)return;
+  const next=readStoredPTSession();
+  if(!next?.access_token||!next.user?.id||next.user.id!==PT_USER.id)leaveStalePTView();
+});
+window.addEventListener('pagehide',()=>{
+  if(PT_USER&&ptAuthorizationRequired())document.body.hidden=true;
+});
+window.addEventListener('pageshow',event=>{
+  if(event.persisted&&PT_USER&&ptAuthorizationRequired())leaveStalePTView();
+});
 function loadPTSession(){
   const s=readStoredPTSession();
   if(!s||!s.access_token)return null;
@@ -1373,7 +1396,10 @@ async function initAdminApp(){
   document.getElementById('navTabs').style.display='none';
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.getElementById('page-login').classList.add('active');
-  if(!await checkPTAuthorization()){denyPTEntry();return false;}
+  const epoch=_ptAuthEpoch;
+  const allowed=await checkPTAuthorization();
+  if(epoch!==_ptAuthEpoch)return false;
+  if(!allowed){denyPTEntry();return false;}
   document.getElementById('loginPassword').value='';
   document.getElementById('navTabs').style.display='flex';
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -1422,7 +1448,10 @@ function startPolling(){
   const check=async()=>{
     try{
       if(!ptAuthorizationRequired())await ensureFreshSession();
-      if(ptAuthorizationRequired()&&!await checkPTAuthorization()){
+      const epoch=_ptAuthEpoch;
+      const allowed=!ptAuthorizationRequired()||await checkPTAuthorization();
+      if(epoch!==_ptAuthEpoch)return;
+      if(!allowed){
         // An already-rendered admin view must not survive loss of authorization.
         clearPTSession();document.getElementById('navTabs').style.display='none';
         document.querySelectorAll('.page,.modal-bg').forEach(p=>p.classList.remove('active','open'));
@@ -4082,6 +4111,11 @@ function editExercise(id){
 }
 async function saveExercise(){
   const id=document.getElementById('exId').value;
+  const gif=document.getElementById('exGifUrl').value.trim();
+  const video=document.getElementById('exVideoUrl').value.trim();
+  if((gif&&!safeMediaUrl(gif))||(video&&!safeMediaUrl(video))){
+    toast('Verifica os endereços de vídeo e GIF antes de guardar.','err');return;
+  }
   const data={
     name:document.getElementById('exName').value.trim(),
     category:document.getElementById('exCategory').value,
@@ -4089,8 +4123,8 @@ async function saveExercise(){
     equipment:csvToArr(document.getElementById('exEquipment').value),
     primary_muscles:csvToArr(document.getElementById('exPrimary').value),
     secondary_muscles:csvToArr(document.getElementById('exSecondary').value),
-    video_url:document.getElementById('exVideoUrl').value.trim()||null,
-    gif_url:normalizeMediaUrl(document.getElementById('exGifUrl').value)||null,
+    video_url:video||null,
+    gif_url:gif||null,
     instructions:document.getElementById('exInstructions').value.trim(),
     common_errors:document.getElementById('exCommonErrors').value.trim(),
     regressions:document.getElementById('exRegressions').value.trim(),

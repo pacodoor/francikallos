@@ -1,0 +1,7 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "feat/update-01-transicao-links": false
+    }
+  }
+}
