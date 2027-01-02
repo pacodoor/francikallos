@@ -1554,7 +1554,7 @@ function calcIMC(){
 function safeContent(s){
   if(!s)return "";
   // Replace literal backslash-n with actual newline
-  return escapeHtml(s.split("\\n").join("\n"));
+  return escapeHtml(String(s).split("\\n").join("\n"));
 }
 
 function matchBlockExercises(content,library){
@@ -2107,7 +2107,7 @@ function renderDashboardWorkspace(){
           const tint=pain?'rgba(245,74,74,.045)':'rgba(245,160,74,.055)';
           const border=pain?'rgba(245,74,74,.28)':'rgba(245,160,74,.3)';
           const comment=String(x.completion.feedback_comment||'').trim();
-          const effort=x.completion.effort?` · Esforço ${x.completion.effort}/10`:'';
+          const effort=x.completion.effort?` · Esforço ${escapeHtml(x.completion.effort)}/10`:'';
           return `<div class="dashboard-item dashboard-attention-item" style="border-color:${border};background:${tint}">
             <span class="dashboard-alert-dot" style="background:${color}"></span>
             <div class="dashboard-item-main">
@@ -2802,7 +2802,7 @@ function workoutFeedbackHtml(comp,clientMode=false){
   if(!comp||(!comp.difficulty&&!comp.effort&&comp.discomfort==null&&!comp.feedback_comment))return '';
   const chips=[];
   if(comp.difficulty)chips.push(`<span class="feedback-chip">${feedbackDifficultyLabel(comp.difficulty)}</span>`);
-  if(comp.effort)chips.push(`<span class="feedback-chip">Esforço ${comp.effort}/10</span>`);
+  if(comp.effort)chips.push(`<span class="feedback-chip">Esforço ${escapeHtml(comp.effort)}/10</span>`);
   if(comp.discomfort===true)chips.push(`<span class="feedback-chip alert">🔴 Dor / desconforto</span>`);
   else if(comp.movement_difficulty===true)chips.push(`<span class="feedback-chip movement">🟠 Dificuldade no movimento</span>`);
   else if(comp.discomfort===false)chips.push(`<span class="feedback-chip">Sem desconforto</span>`);
@@ -2876,7 +2876,7 @@ function renderWorkouts(){
       <div class="wk-head" onclick="toggleWk(this)">
         <div style="flex:1;min-width:0">
           <div class="wk-title">${escapeHtml(w.title)}</div>
-          <div class="wk-sub">${escapeHtml(w.day||'')} ${w.week?'· '+escapeHtml(w.week):''} ${w.duration?'· '+w.duration+' min':''}</div>
+          <div class="wk-sub">${escapeHtml(w.day||'')} ${w.week?'· '+escapeHtml(w.week):''} ${w.duration?'· '+escapeHtml(w.duration)+' min':''}</div>
         </div>
         <div class="wk-meta">${statusLabel}<div class="chevron">&#8964;</div></div>
       </div>
@@ -2968,7 +2968,7 @@ function renderWorkouts(){
 }
 
 function renderBlockPT(b,workoutId){
-  const timerInfo=b.timer_type&&b.timer_type!=='none'?`<span class="timer-badge"> ${escapeHtml(timerLabel(b))}</span>`:'';
+  const timerInfo=validTimerType(b.timer_type)?`<span class="timer-badge"> ${escapeHtml(timerLabel(b))}</span>`:'';
   const vidBtn=b.video_url?'<button class="block-video-btn" type="button" onclick="playUrl(\''+escapeHtml(jsStr(b.video_url))+'\',\''+escapeHtml(jsStr(b.name))+'\',\'\',null,\'auto\',event);return false">&gt; Demonstração</button>':'';
   const score=b.has_score?latestClientScore(S.scores||[],b.id,workoutId):null;
   return `<div class="block-item">
@@ -2987,6 +2987,8 @@ function renderBlockPT(b,workoutId){
     ${score?`<div style="margin:0 14px 12px;padding:9px 11px;border-radius:8px;background:rgba(200,245,74,0.08);border:1px solid rgba(200,245,74,0.18);display:flex;align-items:center;justify-content:space-between;gap:10px"><span style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px">Score registado</span><strong style="font-size:15px;color:var(--accent)">${escapeProgressText(score.value)}</strong></div>`:''}
   </div>`;
 }
+
+function validTimerType(t){return ['amrap','emom','tabata','fortime','countdown','hiit'].includes(t);}
 
 function timerLabel(b){
   const t=b.timer_type;
@@ -3134,11 +3136,11 @@ function addBlockForm(data={}){
 function renderTimerConfig(id,data={}){
   const t=data.timer_type||'none';
   if(t==='none')return'';
-  if(t==='amrap')return`<div class="form-row-2" style="margin-top:8px"><div class="form-group"><label class="form-label">Duração (min)</label><input class="form-input btdur" value="${data.timer_duration||''}" placeholder="8" style="font-size:13px;padding:7px 10px"></div></div>`;
-  if(t==='emom')return`<div class="form-row-2" style="margin-top:8px"><div class="form-group"><label class="form-label">Intervalo (min)</label><input class="form-input btemom-int" value="${data.timer_interval||1}" placeholder="1" type="number" min="1" style="font-size:13px;padding:7px 10px"></div><div class="form-group"><label class="form-label">Rounds</label><input class="form-input btrounds" value="${data.timer_rounds||''}" placeholder="10" style="font-size:13px;padding:7px 10px"></div></div>`;
-  if(t==='tabata')return`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px"><div class="form-group"><label class="form-label">Trabalho (seg)</label><input class="form-input btwork" value="${data.timer_work||20}" placeholder="20" style="font-size:13px;padding:7px 10px"></div><div class="form-group"><label class="form-label">Descanso (seg)</label><input class="form-input btrest" value="${data.timer_rest||10}" placeholder="10" style="font-size:13px;padding:7px 10px"></div><div class="form-group"><label class="form-label">Rounds</label><input class="form-input btrounds" value="${data.timer_rounds||8}" placeholder="8" style="font-size:13px;padding:7px 10px"></div></div>`;
-  if(t==='countdown')return`<div class="form-row-2" style="margin-top:8px"><div class="form-group"><label class="form-label">Duração (min)</label><input class="form-input btdur" value="${data.timer_duration||''}" placeholder="5" style="font-size:13px;padding:7px 10px"></div></div>`;
-  if(t==='hiit')return`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px"><div class="form-group"><label class="form-label">Trabalho (seg)</label><input class="form-input btwork" value="${data.timer_work||40}" placeholder="40" style="font-size:13px;padding:7px 10px"></div><div class="form-group"><label class="form-label">Descanso (seg)</label><input class="form-input btrest" value="${data.timer_rest||20}" placeholder="20" style="font-size:13px;padding:7px 10px"></div><div class="form-group"><label class="form-label">Rounds</label><input class="form-input btrounds" value="${data.timer_rounds||""}" placeholder="8" style="font-size:13px;padding:7px 10px"></div></div>`;
+  if(t==='amrap')return`<div class="form-row-2" style="margin-top:8px"><div class="form-group"><label class="form-label">Duração (min)</label><input class="form-input btdur" value="${escAttr(data.timer_duration||'')}" placeholder="8" style="font-size:13px;padding:7px 10px"></div></div>`;
+  if(t==='emom')return`<div class="form-row-2" style="margin-top:8px"><div class="form-group"><label class="form-label">Intervalo (min)</label><input class="form-input btemom-int" value="${escAttr(data.timer_interval||1)}" placeholder="1" type="number" min="1" style="font-size:13px;padding:7px 10px"></div><div class="form-group"><label class="form-label">Rounds</label><input class="form-input btrounds" value="${escAttr(data.timer_rounds||'')}" placeholder="10" style="font-size:13px;padding:7px 10px"></div></div>`;
+  if(t==='tabata')return`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px"><div class="form-group"><label class="form-label">Trabalho (seg)</label><input class="form-input btwork" value="${escAttr(data.timer_work||20)}" placeholder="20" style="font-size:13px;padding:7px 10px"></div><div class="form-group"><label class="form-label">Descanso (seg)</label><input class="form-input btrest" value="${escAttr(data.timer_rest||10)}" placeholder="10" style="font-size:13px;padding:7px 10px"></div><div class="form-group"><label class="form-label">Rounds</label><input class="form-input btrounds" value="${escAttr(data.timer_rounds||8)}" placeholder="8" style="font-size:13px;padding:7px 10px"></div></div>`;
+  if(t==='countdown')return`<div class="form-row-2" style="margin-top:8px"><div class="form-group"><label class="form-label">Duração (min)</label><input class="form-input btdur" value="${escAttr(data.timer_duration||'')}" placeholder="5" style="font-size:13px;padding:7px 10px"></div></div>`;
+  if(t==='hiit')return`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px"><div class="form-group"><label class="form-label">Trabalho (seg)</label><input class="form-input btwork" value="${escAttr(data.timer_work||40)}" placeholder="40" style="font-size:13px;padding:7px 10px"></div><div class="form-group"><label class="form-label">Descanso (seg)</label><input class="form-input btrest" value="${escAttr(data.timer_rest||20)}" placeholder="20" style="font-size:13px;padding:7px 10px"></div><div class="form-group"><label class="form-label">Rounds</label><input class="form-input btrounds" value="${escAttr(data.timer_rounds||"")}" placeholder="8" style="font-size:13px;padding:7px 10px"></div></div>`;
   if(t==='fortime')return`<div style="margin-top:6px;font-size:12px;color:var(--muted)">Cronómetro crescente - o cliente para quando terminar.</div>`;
   return'';
 }
@@ -4863,7 +4865,7 @@ async function silentSync(){
 
 function renderClientBlock(b,videos,done=false){
   _blockRegistry[b.id]=b;
-  const hasTimer=b.timer_type&&b.timer_type!=='none';
+  const hasTimer=validTimerType(b.timer_type);
   const timerBadge=hasTimer?`<span class="timer-badge"> ${escapeHtml(timerLabel(b))}</span>`:'';
   const vidBtn=b.video_url?'<button class="block-video-btn" type="button" onclick="playUrl(\''+escapeHtml(jsStr(b.video_url))+'\',\''+escapeHtml(jsStr(b.name))+'\',\'\',null,\'auto\',event);return false">&gt; Demonstração</button>':'';
   return `<div class="cv-block">
@@ -4889,6 +4891,7 @@ function renderTimer(b){
   _blockRegistry[b.id]=b;
   const bid=b.id;
   const t=b.timer_type;
+  if(!validTimerType(t))return '';
   let infoText='';
   if(t==='amrap')infoText=`AMRAP · ${b.timer_duration||'?'} minutos`;
   else if(t==='emom')infoText=`EMOM · a cada ${b.timer_interval||1} min · ${b.timer_rounds||'?'} rounds`;
@@ -4897,15 +4900,15 @@ function renderTimer(b){
   else if(t==='countdown')infoText=`Countdown · ${b.timer_duration||'?'} minutos`;
 
   return `<div class="timer-top">
-      <span class="timer-type-label">${t.toUpperCase()}</span>
-      <span class="timer-info">${infoText}</span>
+      <span class="timer-type-label">${escapeHtml(t.toUpperCase())}</span>
+      <span class="timer-info">${escapeHtml(infoText)}</span>
     </div>
     <div class="timer-display">
       <div class="timer-phase countdown" id="tphase-${bid}">PRONTO</div>
       <div class="timer-clock countdown" id="tclock-${bid}">
         ${t==='amrap'||t==='fortime'?'00:00':t==='tabata'?fmt(parseInt(b.timer_work||20)):t==='emom'?fmt(parseInt((b.timer_interval||1)*60)):fmt(parseInt((b.timer_duration||5)*60))}
       </div>
-      <div class="timer-rounds" id="trounds-${bid}">${t==='tabata'||t==='emom'?'Round 0 / '+(b.timer_rounds||'?'):''}</div>
+      <div class="timer-rounds" id="trounds-${bid}">${t==='tabata'||t==='emom'?'Round 0 / '+escapeHtml(b.timer_rounds||'?'):''}</div>
     </div>
     <div class="timer-controls">
       <button class="timer-btn timer-btn-start" id="tbtn-${bid}" onclick="timerAction('${bid}','start')">Iniciar</button>
@@ -5143,7 +5146,7 @@ async function showScores(){
     const date=new Date(s.recorded_at).toLocaleDateString('pt-PT');
     return `<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--s2);border:1px solid var(--border);border-radius:8px;margin-bottom:6px">
       <div style="flex:1">
-        <div style="font-size:12px;font-weight:600;color:var(--text)">${label}</div>
+        <div style="font-size:12px;font-weight:600;color:var(--text)">${escapeHtml(label)}</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">${date}</div>
       </div>
       <div style="font-size:15px;font-weight:700;color:var(--accent)">${escapeHtml(s.value)}</div>
