@@ -4,6 +4,8 @@ const s=fs.readFileSync(path.resolve(__dirname,"../../index.html"),"utf8");
 const ctx=vm.createContext({_blockRegistry:{},Date});
 const segment=(a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i);return s.slice(i,j)};
 vm.runInContext(s.match(/function escapeHtml\(s\)\{[^\n]*\}/)[0]+ "\n"+
+  s.match(/function jsStr\(s\)\{[^\n]*\}/)[0]+ "\n"+
+  s.match(/function eventString\(value\)\{[^\n]*\}/)[0]+ "\n"+
   s.match(/function escAttr\(s\)\{[^\n]*\}/)[0]+"\n"+
   segment("function validTimerType(t)","function timerLabel(b)")+
   segment("function renderTimerConfig(id,data={}){","function onTimerTypeChange")+
